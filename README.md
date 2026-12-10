@@ -2,6 +2,11 @@
 
 > **Saúde mais clara, cuidado mais organizado.**
 
+![Prêmio](https://img.shields.io/badge/PR%C3%8AMIO-1%C2%BA%20LUGAR%20%7C%20MOSTRA%20DE%20TECNOLOGIA%202026-F59E0B?style=flat-square)
+![Status](https://img.shields.io/badge/STATUS-PROT%C3%93TIPO%20FUNCIONAL-2563EB?style=flat-square)
+
+**🏆 1º lugar na Mostra de Tecnologia 2026 — FUNEC Riacho**
+
 O MEDSCAN é uma plataforma web responsiva para organizar informações de saúde, registrar cuidados do dia a dia e oferecer orientações iniciais por inteligência artificial. O projeto foi desenvolvido para a Mostra de Tecnologia de 2026.
 
 **Acesse a demonstração:** [medscan-h9jq.onrender.com](https://medscan-h9jq.onrender.com)
@@ -19,6 +24,7 @@ O MEDSCAN é uma plataforma web responsiva para organizar informações de saúd
 | **Ano/Semestre** | 2026 |
 | **Professor orientador** | Rangel |
 | **Setor de aplicação** | Saúde, prevenção e organização do cuidado pessoal |
+| **Resultado** | 🏆 1º lugar na Mostra de Tecnologia de 2026 |
 
 ## 🎯 Objetivo do Projeto
 
