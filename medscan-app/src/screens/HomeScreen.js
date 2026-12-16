@@ -106,6 +106,7 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.actions}>
             <ActionRow title="Conversar com a IA" subtitle="Entenda seus sintomas com mais contexto" icon="creation" onPress={() => navigation.navigate("Analyze", { type: "symptoms" })} />
             <ActionRow title="Adicionar exame" subtitle="Envie uma imagem do seu documento" icon="file-plus-outline" color={colors.info} onPress={() => navigation.navigate("Analyze", { type: "exam" })} />
+            <ActionRow title="Modo consulta" subtitle="O que mudou desde a última consulta" icon="stethoscope" onPress={() => navigation.navigate("ConsultationMode")} />
           </View>
           </> : null}
           {desktop ? <View style={styles.footer}><MaterialCommunityIcons name="shield-check-outline" size={16} color={colors.textMuted} /><Text style={styles.footerText}>Informação para cuidar melhor de você.</Text></View> : null}

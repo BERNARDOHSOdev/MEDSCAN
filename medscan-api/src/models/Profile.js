@@ -20,6 +20,12 @@ const profileSchema = new mongoose.Schema({
     type: Object,
     default: null
   },
+  // Public emergency card. Only the fields the user typed here are ever shown
+  // without login, and only while enabled is true.
+  emergencyCard: {
+    type: Object,
+    default: null
+  },
   settings: {
     privacy: {
       type: Boolean,
@@ -35,5 +41,7 @@ const profileSchema = new mongoose.Schema({
     }
   }
 });
+
+profileSchema.index({ "emergencyCard.publicId": 1 }, { sparse: true });
 
 module.exports = mongoose.model("Profile", profileSchema);

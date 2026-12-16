@@ -18,13 +18,16 @@ import { useAuth } from "../context/AuthContext";
 import { fontFamily } from "../constants/theme";
 
 const options = [
-  ["privacy", "shield-lock-outline", "Privacidade", "Controle as prévias do prontuário"],
+  ["privacyCenter", "shield-account-outline", "Privacidade e meus dados", "Quem vê, baixar cópia, apagar dados"],
+  ["emergencyCard", "card-account-details-star-outline", "Cartão de emergência", "Abre sem login, para quem for te socorrer"],
+  ["privacy", "eye-off-outline", "Prévias no prontuário", "Ocultar títulos das análises nas listas"],
   ["ai", "robot-outline", "Uso de IA e dados", "Quem recebe seus relatos e como retirar o consentimento"],
   ["notifications", "bell-outline", "Notificações", "Escolha o que aparece na central"],
   ["preferences", "tune-variant", "Preferências", "Seu prontuário, do seu jeito"],
   ["help", "help-circle-outline", "Ajuda", "Respostas para o dia a dia"]
 ];
-const titles = { edit: "Seus dados", family: "Adicionar familiar", privacy: "Privacidade", notifications: "Notificações", preferences: "Preferências", help: "Como podemos ajudar?", logout: "Sair da conta?" };
+const screens = { privacyCenter: "Privacy", emergencyCard: "EmergencyCard" };
+const titles = { edit: "Seus dados", family: "Adicionar familiar", privacy: "Prévias no prontuário", notifications: "Notificações", preferences: "Preferências", help: "Como podemos ajudar?", logout: "Sair da conta?" };
 const faqs = [
   ["Onde encontro uma análise anterior?", "Abra Prontuário e toque em Sintomas e orientações ou Exames e imagens. Selecione um registro para ver a orientação completa."],
   ["Como acompanho um familiar?", "Adicione o nome e a idade no perfil. Depois selecione essa pessoa no prontuário ou no monitoramento para consultar os registros dela."],
@@ -120,7 +123,7 @@ export default function ProfileScreen({ navigation, route }) {
       </View>
       {relatives.length ? <View style={s.familyList}>{relatives.map(relative => <View key={relative.id} style={s.familyChip}><Icon name="account-outline" size={16} color={colors.primary} /><Text style={s.muted}>{relative.name}</Text></View>)}</View> : null}
       <Text style={s.section}>AJUSTES DA CONTA</Text>
-      <View style={s.settings}>{options.map(([key, icon, title, description], index) => <TouchableOpacity accessibilityRole="button" key={key} disabled={!["help", "preferences"].includes(key) && Boolean(token) && !data} style={[s.row, index > 0 && s.separator]} onPress={() => ["help", "preferences"].includes(key) || token ? open(key) : navigation.navigate("Login", { returnToPrevious: true })}><View style={s.icon}><Icon name={icon} size={22} color={colors.primary} /></View><View style={s.copy}><Text style={s.rowTitle}>{title}</Text><Text style={s.muted}>{description}</Text></View><Icon name="chevron-right" size={20} color={colors.textMuted} /></TouchableOpacity>)}</View>
+      <View style={s.settings}>{options.map(([key, icon, title, description], index) => <TouchableOpacity accessibilityRole="button" key={key} disabled={!["help", "preferences"].includes(key) && !screens[key] && Boolean(token) && !data} style={[s.row, index > 0 && s.separator]} onPress={() => screens[key] ? navigation.navigate(token ? screens[key] : "Login", token ? undefined : { returnToPrevious: true }) : ["help", "preferences"].includes(key) || token ? open(key) : navigation.navigate("Login", { returnToPrevious: true })}><View style={s.icon}><Icon name={icon} size={22} color={colors.primary} /></View><View style={s.copy}><Text style={s.rowTitle}>{title}</Text><Text style={s.muted}>{description}</Text></View><Icon name="chevron-right" size={20} color={colors.textMuted} /></TouchableOpacity>)}</View>
       {token ? <TouchableOpacity accessibilityRole="button" style={s.logout} onPress={() => open("logout")}><Icon name="logout" size={19} color={colors.textMuted} /><Text style={s.muted}>Sair da conta</Text></TouchableOpacity> : null}
     </ScrollView>
     <BottomTab navigation={navigation} active="Profile" />
