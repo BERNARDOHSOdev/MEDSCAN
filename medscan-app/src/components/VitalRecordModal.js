@@ -52,7 +52,7 @@ export default function VitalRecordModal({ type, personId, personName, visible, 
       const payload = Object.fromEntries(type.fields.map(field => [field.key, Number(String(values[field.key]).replace(",", "."))]));
       await api.post("/monitoring", { ...payload, context, note: note.trim(), monitoredPersonId: personId, measuredAt: when.toISOString() });
       onSaved?.();
-    } catch (failure) { setError(failure.response?.data?.message || "Não foi possível salvar. Verifique a conexão e tente de novo."); }
+    } catch (failure) { setError(failure.response?.status === 401 ? "Sua sessão terminou. Entre na sua conta para salvar o registro." : failure.response?.data?.message || "Não foi possível salvar. Verifique a conexão e tente de novo."); }
     finally { setSaving(false); }
   }
 
