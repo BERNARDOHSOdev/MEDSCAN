@@ -73,8 +73,8 @@ export default function VitalRecordModal({ type, personId, personName, visible, 
               <TouchableOpacity accessibilityRole="button" onPress={() => editingDate ? confirmDate() : setEditingDate(true)} style={styles.alter}><Text style={styles.alterText}>{editingDate ? "Confirmar" : "Alterar"}</Text><MaterialCommunityIcons name={editingDate ? "check" : "chevron-right"} size={18} color={colors.primary} /></TouchableOpacity>
             </View>
             {editingDate ? <View style={styles.dateInputs}>
-              <TextInput accessibilityLabel="Data da medição" value={dateInput} onChangeText={setDateInput} placeholder="dd/mm/aaaa" placeholderTextColor={colors.textMuted} keyboardType="numbers-and-punctuation" style={[styles.input, { flex: 1.4 }]} />
-              <TextInput accessibilityLabel="Horário da medição" value={timeInput} onChangeText={setTimeInput} placeholder="hh:mm" placeholderTextColor={colors.textMuted} keyboardType="numbers-and-punctuation" style={[styles.input, { flex: 1 }]} />
+              <TextInput accessibilityLabel="Data da medição" value={dateInput} onChangeText={setDateInput} placeholder="dd/mm/aaaa" placeholderTextColor={colors.textMuted} keyboardType="numbers-and-punctuation" style={[styles.input, styles.dateInput, { flexGrow: 1.4 }]} />
+              <TextInput accessibilityLabel="Horário da medição" value={timeInput} onChangeText={setTimeInput} placeholder="hh:mm" placeholderTextColor={colors.textMuted} keyboardType="numbers-and-punctuation" style={[styles.input, styles.dateInput, { flexGrow: 1 }]} />
             </View> : null}
           </View>
 
@@ -137,7 +137,9 @@ const createStyles = colors => StyleSheet.create({
   dateValue: { fontFamily, fontSize: 15, fontWeight: "700", color: colors.text, marginTop: 2 },
   alter: { flexDirection: "row", alignItems: "center", paddingVertical: 8, paddingLeft: 8 },
   alterText: { fontFamily, fontSize: 14, fontWeight: "700", color: colors.primary },
-  dateInputs: { flexDirection: "row", gap: 10 },
+  dateInputs: { flexDirection: "row", gap: 10, width: "100%" },
+  // Web inputs have an intrinsic width; a zero basis lets both fit inside the card.
+  dateInput: { flexBasis: 0, flexShrink: 1, minWidth: 0, width: 0 },
   input: { fontFamily, fontSize: 15, color: colors.text, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
   fieldBlock: { gap: 6, marginTop: 4 },
   label: { fontFamily, fontSize: 14, fontWeight: "700", color: colors.text, marginTop: 6 },
