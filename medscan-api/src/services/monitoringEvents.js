@@ -1,10 +1,11 @@
+const { VITAL_FIELDS } = require('./vitalTypes');
 // Descriptive comparisons only: these are not clinical alarm thresholds.
 function monitoringEvents(records) {
   const sorted = [...records].filter(r => r.source === 'recorded').sort((a,b)=>new Date(a.measuredAt)-new Date(b.measuredAt));
   const previous = new Map();
   const events = [];
   for (const record of sorted) {
-    for (const [metric, label, unit] of [['heartRate','Frequência cardíaca','bpm'],['glucose','Glicose','mg/dL']]) {
+    for (const [metric, { label, unit }] of Object.entries(VITAL_FIELDS)) {
       const value = record[metric];
       if (typeof value !== 'number' || !Number.isFinite(value)) continue;
       const key = `${record.monitoredPersonId}:${metric}`;

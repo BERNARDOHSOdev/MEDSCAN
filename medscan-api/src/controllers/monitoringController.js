@@ -1,6 +1,7 @@
 const Monitoring = require("../models/Monitoring");
 const Device = require("../models/Device");
 const Profile = require("../models/Profile");
+const { VITAL_FIELDS, MEASUREMENT_CONTEXTS, validateVitals } = require("../services/vitalTypes");
 
 async function getMonitoring(req, res, next) {
   try {
@@ -10,14 +11,24 @@ async function getMonitoring(req, res, next) {
     const profile = await Profile.findOne({ userId: req.user._id });
     const relative = profile?.relatives?.find(item => item.id === personId);
     const events = require("../services/monitoringEvents").monitoringEvents(records);
-    const latest = key => records.find(record => record[key] != null)?.[key] ?? null;
     return res.json({
       monitoredPerson: { id: personId, name: relative?.name || req.user.name, age: relative?.age ?? req.user.age, relation: relative?.relation || "Meu monitoramento", status: records.length ? "Medições registradas" : "Sem medições" },
-      vitals: { heartRate: latest("heartRate"), glucose: latest("glucose"), bloodPressure: latest("bloodPressure"), sleep: latest("sleep") },
+      vitals: latestVitals(records),
       measuredAt: records[0]?.measuredAt || null,
       alerts: events.slice(0, 3).map(event => ({ title: `Variação de ${event.label.toLowerCase()}`, description: `${event.previousValue} → ${event.value} ${event.unit}`, measuredAt: event.measuredAt, level: "Registro" }))
     });
   } catch (error) { next(error); }
+}
+
+// Latest value of each vital, read independently: one record may hold only
+// some of them. Legacy "120/80" strings are kept for older records.
+function latestVitals(records) {
+  const vitals = {};
+  for (const key of Object.keys(VITAL_FIELDS)) vitals[key] = records.find(record => record[key] != null)?.[key] ?? null;
+  const pressure = records.find(record => record.systolic != null || record.bloodPressure);
+  vitals.bloodPressure = pressure ? (pressure.systolic != null ? `${pressure.systolic}/${pressure.diastolic}` : pressure.bloodPressure) : null;
+  vitals.sleep = records.find(record => record.sleep != null)?.sleep ?? null;
+  return vitals;
 }
 
 async function personExists(userId, personId) {
@@ -39,17 +50,13 @@ async function createMonitoring(req, res, next) {
   try {
     const personId = req.body.monitoredPersonId || "self";
     if (!await personExists(req.user._id, personId)) return res.status(404).json({ message: "Pessoa não encontrada." });
-    const values = {};
-    for (const key of ["heartRate", "glucose"]) {
-      if (req.body[key] === undefined || req.body[key] === null || req.body[key] === "") continue;
-      const value = Number(req.body[key]);
-      if (!Number.isFinite(value) || value <= 0 || typeof req.body[key] === "boolean") return res.status(400).json({ message: "Informe valores numéricos positivos." });
-      values[key] = value;
-    }
-    if (!Object.keys(values).length) return res.status(400).json({ message: "Informe a frequência cardíaca ou a glicose." });
+    const { values, error } = validateVitals(req.body);
+    if (error) return res.status(400).json({ message: error });
+    const context = req.body.context || null;
+    if (context && !MEASUREMENT_CONTEXTS.includes(context)) return res.status(400).json({ message: "Contexto da medição inválido." });
     const measuredAt = req.body.measuredAt ? new Date(req.body.measuredAt) : new Date();
     if (!Number.isFinite(measuredAt.getTime()) || measuredAt.getTime() > Date.now() + 60000) return res.status(400).json({ message: "Informe uma data válida, sem horário futuro." });
-    const monitoring = await Monitoring.create({ userId: req.user._id, monitoredPersonId: personId, source: "recorded", origin: "manual", measuredAt, ...values, note: String(req.body.note || "").slice(0,500) });
+    const monitoring = await Monitoring.create({ userId: req.user._id, monitoredPersonId: personId, source: "recorded", origin: "manual", measuredAt, ...values, context, note: String(req.body.note || "").slice(0,500) });
     return res.status(201).json(monitoring);
   } catch (error) { next(error); }
 }
@@ -88,6 +95,7 @@ async function createDevice(req, res, next) {
 
 module.exports = {
   getMonitoring,
+  latestVitals,
   getMonitoringHistory,
   createMonitoring,
   getDevices,

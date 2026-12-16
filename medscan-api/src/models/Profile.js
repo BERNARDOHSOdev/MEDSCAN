@@ -15,6 +15,11 @@ const profileSchema = new mongoose.Schema({
     type: Array,
     default: []
   },
+  // Kept outside "settings" so a profile update can neither erase nor forge it.
+  aiConsent: {
+    type: Object,
+    default: null
+  },
   settings: {
     privacy: {
       type: Boolean,

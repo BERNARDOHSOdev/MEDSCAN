@@ -11,6 +11,13 @@ const monitoringSchema = new mongoose.Schema({
   origin: { type: String, enum: ["manual", "sensor", "simulation"] },
   measuredAt: { type: Date, default: Date.now },
   note: { type: String, default: "", maxlength: 500 },
+  context: { type: String, enum: ["rest", "post_exercise", "after_medication", "during_symptoms", "fasting", "after_meal", "other", null], default: null },
+  systolic: { type: Number, default: null },
+  diastolic: { type: Number, default: null },
+  spo2: { type: Number, default: null },
+  temperature: { type: Number, default: null },
+  weight: { type: Number, default: null },
+  waist: { type: Number, default: null },
   heartRate: {
     type: Number,
     default: null
