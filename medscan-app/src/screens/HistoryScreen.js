@@ -7,6 +7,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import BottomTab from "../components/BottomTab";
+import BrandHero from "../components/BrandHero";
 import Button from "../components/Button";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -16,6 +17,7 @@ import { careRoutes } from "../utils/careRecords";
 import { useDesktop, desktopPage, desktopContent } from "../utils/responsive";
 import { getMonitoredPeople, MONITORED_PERSON_STORAGE_KEY } from "../utils/monitoredPeople";
 import { setStoredItem } from "../utils/storage";
+import { kindColors } from "../utils/kindColors";
 import { TIMELINE_KINDS, byMonth, filterTimeline, recordSummary, recordTimeline } from "../utils/recordOverview";
 
 const MONTHS = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
@@ -28,18 +30,9 @@ const PAGE = 30;
 const SUMMARY_LABELS = { bloodPressure: "Pressão", heartRate: "Pulso", spo2: "SpO₂", temperature: "Temperatura", weight: "Peso", waist: "Abdômen", glucose: "Glicemia" };
 
 function kindStyle(colors, isDark) {
-  const pink = isDark ? "#F4A3C0" : "#C24B72";
-  return {
-    report: { icon: "file-document-outline", color: colors.primary },
-    lab: { icon: "test-tube", color: colors.info },
-    symptom: { icon: "notebook-heart-outline", color: colors.alertText },
-    medication: { icon: "pill", color: colors.primaryMedium },
-    allergy: { icon: "shield-alert-outline", color: colors.danger },
-    vaccine: { icon: "needle", color: colors.successText },
-    appointment: { icon: "calendar-clock", color: colors.purple },
-    vital: { icon: "heart-pulse", color: colors.danger },
-    cycle: { icon: "water-outline", color: pink }
-  };
+  const palette = kindColors(colors, isDark);
+  const icons = { report: "file-document-outline", lab: "test-tube", symptom: "notebook-heart-outline", medication: "pill", allergy: "shield-alert-outline", vaccine: "needle", appointment: "calendar-clock", vital: "heart-pulse", cycle: "water-outline" };
+  return Object.fromEntries(Object.entries(icons).map(([kind, icon]) => [kind, { icon, color: palette[kind] }]));
 }
 const TILES = [
   ["Vitals", "heart-pulse", "Sinais vitais", "vital"], ["LabResults", "chart-timeline-variant", "Exames", "lab"],
@@ -144,12 +137,8 @@ export default function HistoryScreen({ navigation, route }) {
   const initials = name => String(name || "?").trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
   return <SafeAreaView style={[styles.safe, desktop && desktopPage]} edges={["top", "left", "right"]}>
     <ScrollView contentContainerStyle={[styles.content, desktop && desktopContent]} keyboardShouldPersistTaps="handled">
-      <View style={styles.top}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Voltar" onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Home")} style={styles.round}><MaterialCommunityIcons name="arrow-left" size={22} color={colors.primary} /></TouchableOpacity>
-        <Text style={styles.title} accessibilityRole="header">Prontuário</Text>
-        {token ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Atualizar prontuário" onPress={() => setRevision(value => value + 1)} style={styles.round}>{loading ? <ActivityIndicator size="small" color={colors.primary} /> : <MaterialCommunityIcons name="refresh" size={21} color={colors.primary} />}</TouchableOpacity> : null}
-      </View>
-
+      <BrandHero inset title="Prontuário" subtitle="Tudo sobre a sua saúde, em um só lugar." onNotifications={() => navigation.navigate("Notifications")} />
+      <View style={styles.refreshRow}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Atualizar prontuário" onPress={() => setRevision(value => value + 1)} style={styles.refresh}>{loading ? <ActivityIndicator size="small" color={colors.primary} /> : <MaterialCommunityIcons name="refresh" size={18} color={colors.primary} />}<Text style={styles.link}>Atualizar</Text></TouchableOpacity></View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.people} style={styles.bleed}>
         {people.map(item => { const selected = item.id === personId; return <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected }} key={item.id} onPress={() => selectPerson(item.id)} style={[styles.person, selected && styles.personActive]}>
           <View style={[styles.avatar, selected && styles.avatarActive]}><Text style={[styles.avatarText, selected && styles.onPrimary]}>{item.id === "self" ? initials(user?.name || "Você") : initials(item.name)}</Text></View>
@@ -271,9 +260,8 @@ const createStyles = colors => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   content: { width: "100%", maxWidth: 600, alignSelf: "center", paddingHorizontal: 16, paddingTop: 8, paddingBottom: 130 },
   bleed: { marginHorizontal: -16, flexGrow: 0 },
-  top: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, marginBottom: 6 },
-  title: { flex: 1, fontFamily, fontSize: 30, fontWeight: "800", letterSpacing: -0.6, color: colors.text },
-  round: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, ...shadow },
+  refreshRow: { flexDirection: "row", justifyContent: "flex-end", marginTop: 8, marginBottom: 4 },
+  refresh: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6, paddingHorizontal: 4 },
   people: { gap: 8, paddingHorizontal: 16, paddingVertical: 4, paddingBottom: 14 },
   person: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6, paddingLeft: 6, paddingRight: 14, borderRadius: 999, backgroundColor: colors.surface, ...shadow },
   personActive: { backgroundColor: colors.primary },

@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
+import Header from "../components/Header";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
@@ -84,14 +85,6 @@ export default function VitalsScreen({ navigation, route }) {
   const latestByType = useMemo(() => Object.fromEntries(VITAL_TYPES.map(item => [item.id, vitalHistory(records, item)[0] || null])), [records]);
   const tint = item => isDark ? item.darkColor : item.color;
 
-  function header(title, subtitle, onBack) {
-    return <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={styles.back}><MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} /></TouchableOpacity>
-      <View style={{ flex: 1, alignItems: "center" }}><Text style={styles.headerTitle}>{title}</Text>{subtitle ? <Text style={styles.headerSubtitle}>{subtitle}</Text> : null}</View>
-      <View style={styles.back} />
-    </View>;
-  }
-
   // Saving needs a signed-in account; send the person to login instead of a failing form.
   const startRecording = item => token ? setRecording(item) : navigation.navigate("Login", { returnToPrevious: true });
   const modal = <VitalRecordModal type={recording} visible={Boolean(recording)} personId={personId} personName={personName} onClose={() => setRecording(null)} onSaved={() => { setRecording(null); setRevision(value => value + 1); }} />;
@@ -105,8 +98,8 @@ export default function VitalsScreen({ navigation, route }) {
     const mainKey = type.fields[0].key;
     const change = latest && previous ? latest.value[mainKey] - previous.value[mainKey] : null;
     return <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-      {header(type.title, personName || null, () => navigation.setParams({ type: undefined }))}
       <ScrollView contentContainerStyle={styles.content}>
+        <Header title={type.title} subtitle={personName || null} onBack={() => navigation.setParams({ type: undefined })} showBell={false} />
         <View style={styles.hero}>
           <View style={[styles.iconBubble, { backgroundColor: `${color}22` }]}><MaterialCommunityIcons name={type.icon} size={22} color={color} /></View>
           {latest ? <>
@@ -149,8 +142,8 @@ export default function VitalsScreen({ navigation, route }) {
   }
 
   return <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-    {header("Sinais vitais", personName || "Acompanhe sua evolução ao longo do tempo", () => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Home"))}
     <ScrollView contentContainerStyle={styles.content}>
+      <Header title="Sinais vitais" subtitle={personName || "Acompanhe sua evolução ao longo do tempo"} onBack={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Home")} showBell={false} />
       {!token ? <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Login", { returnToPrevious: true })} style={styles.login}><MaterialCommunityIcons name="account-lock-outline" size={22} color={colors.primary} /><Text style={styles.loginText}>Entre na sua conta para registrar medições</Text><MaterialCommunityIcons name="chevron-right" size={22} color={colors.primary} /></TouchableOpacity> : error ? <Text style={styles.error}>{error}</Text> : null}
       <View style={styles.list}>
         {VITAL_TYPES.map((item, index) => {

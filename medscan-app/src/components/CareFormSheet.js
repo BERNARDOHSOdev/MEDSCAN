@@ -8,20 +8,21 @@ import { useAppTheme } from "../context/ThemeContext";
 import { fontFamily } from "../constants/theme";
 import { Chips, ErrorText, Field, Footnote, IconBubble, PrimaryButton, Segmented, Sheet } from "./HealthUi";
 import { careFormStatuses, careKinds, careStatuses } from "../utils/careRecords";
+import { kindColors } from "../utils/kindColors";
 import { COMMON_VACCINE_NAMES } from "../utils/vaccination";
 import { NEXT_DOSE_SHIFTS, QUICK_TIMES, REACTIONS, SEVERITIES, SPECIALTIES, VACCINE_DOSES, maskDate, maskTime, shiftDisplayDate, timeList, toggleListText, toggleTime, todayDisplay } from "../utils/formMasks";
 
-const KIND = {
-  medication: { color: "#099D86", help: "Copie o esquema da receita. Para uso eventual, anote a orientação nas observações e deixe pausado." },
-  allergy: { color: "#C62828", help: "Anote o que foi dito pelo profissional. Isso aparece no seu resumo e no cartão de emergência, se você ativar." },
-  vaccine: { color: "#16A34A", help: "Copie da sua carteirinha. As datas aparecem no resumo e avisam quando uma dose estiver perto ou atrasada." },
-  appointment: { color: "#7E57C2", help: "Deixe suas perguntas anotadas antes e as orientações depois. Elas entram no Modo consulta." }
+const HELP = {
+  medication: "Copie o esquema da receita. Para uso eventual, anote a orientação nas observações e deixe pausado.",
+  allergy: "Anote o que foi dito pelo profissional. Isso aparece no seu resumo e no cartão de emergência, se você ativar.",
+  vaccine: "Copie da sua carteirinha. As datas aparecem no resumo e avisam quando uma dose estiver perto ou atrasada.",
+  appointment: "Deixe suas perguntas anotadas antes e as orientações depois. Elas entram no Modo consulta."
 };
 
 export default function CareFormSheet({ form, setForm, personName, saving, error, onSave, onClose }) {
-  const { colors, styles } = useAppTheme(createStyles);
+  const { colors, styles, isDark } = useAppTheme(createStyles);
   if (!form) return null;
-  const kind = form.kind, meta = KIND[kind] || KIND.medication;
+  const kind = form.kind, tint = kindColors(colors, isDark)[kind] || colors.primary;
   const set = key => value => setForm(current => ({ ...current, [key]: value }));
   const dateField = (key, label, hint, extra) => <View style={{ flex: 1, gap: 6 }}>
     <Field label={label} hint={hint} value={form[key] || ""} onChangeText={value => set(key)(maskDate(value))} placeholder="DD/MM/AAAA" keyboardType="number-pad" maxLength={10} editable={!saving} />
@@ -33,10 +34,10 @@ export default function CareFormSheet({ form, setForm, personName, saving, error
   const section = title => <Text style={styles.section}>{title}</Text>;
 
   return <Sheet visible title={`${form._id ? "Editar" : "Adicionar"} ${careKinds[kind]?.singular || "registro"}`} onClose={onClose} busy={saving}
-    footer={<><ErrorText>{error}</ErrorText><PrimaryButton title="Salvar" icon="check" loading={saving} onPress={onSave} color={meta.color} /></>}>
+    footer={<><ErrorText>{error}</ErrorText><PrimaryButton title="Salvar" icon="check" loading={saving} onPress={onSave} color={tint} /></>}>
     <View style={styles.intro}>
-      <IconBubble icon={careKinds[kind]?.icon || "plus"} color={meta.color} size={46} />
-      <View style={{ flex: 1 }}><Text style={styles.introName} numberOfLines={1}>{personName}</Text><Text style={styles.introHelp}>{meta.help}</Text></View>
+      <IconBubble icon={careKinds[kind]?.icon || "plus"} color={tint} size={46} />
+      <View style={{ flex: 1 }}><Text style={styles.introName} numberOfLines={1}>{personName}</Text><Text style={styles.introHelp}>{HELP[kind]}</Text></View>
     </View>
 
     {kind === "medication" ? <>
@@ -44,7 +45,7 @@ export default function CareFormSheet({ form, setForm, personName, saving, error
       {text("dose", "Dose conforme a receita", "Ex.: 1 comprimido de 50 mg")}
       <View style={{ gap: 8 }}>
         <Text style={styles.label}>Horários</Text>
-        <TimeChips value={form.times} disabled={saving} onToggle={time => set("times")(toggleTime(form.times, time))} />
+        <TimeChips color={tint} value={form.times} disabled={saving} onToggle={time => set("times")(toggleTime(form.times, time))} />
         <Field value={form.times || ""} onChangeText={set("times")} placeholder="08:00, 20:00" hint="Toque nos horários acima ou digite separados por vírgula." editable={!saving} />
       </View>
       <View style={styles.pair}>{dateField("startDate", "Início", "Opcional", today("startDate"))}{dateField("endDate", "Término", "Opcional")}</View>
@@ -56,12 +57,12 @@ export default function CareFormSheet({ form, setForm, personName, saving, error
       {text("name", "Substância ou medicamento", "Ex.: Dipirona")}
       <View style={{ gap: 8 }}>
         <Text style={styles.label}>O que aconteceu</Text>
-        <ToggleChips options={REACTIONS} text={form.reaction} disabled={saving} onChange={set("reaction")} />
+        <ToggleChips color={tint} options={REACTIONS} text={form.reaction} disabled={saving} onChange={set("reaction")} />
         <Field value={form.reaction || ""} onChangeText={set("reaction")} placeholder="Descreva a reação" multiline editable={!saving} />
       </View>
       <View style={{ gap: 8 }}>
         <Text style={styles.label}>Gravidade (opcional)</Text>
-        <Chips options={SEVERITIES.map(id => ({ id, label: id }))} value={form.severity || ""} onChange={value => !saving && set("severity")(value)} color={colors.danger} />
+        <Chips color={tint} options={SEVERITIES.map(id => ({ id, label: id }))} value={form.severity || ""} onChange={value => !saving && set("severity")(value)} color={colors.danger} />
         <Text style={styles.hint}>Conforme a orientação que você recebeu.</Text>
       </View>
       <View style={styles.pair}>{dateField("date", "Quando foi identificada", "Opcional")}</View>
@@ -71,14 +72,14 @@ export default function CareFormSheet({ form, setForm, personName, saving, error
 
     {kind === "vaccine" ? <>
       {text("name", "Vacina", "Ex.: Hepatite B")}
-      <Chips scroll options={COMMON_VACCINE_NAMES.map(id => ({ id, label: id }))} value={form.name} onChange={value => value && set("name")(value)} />
+      <Chips color={tint} scroll options={COMMON_VACCINE_NAMES.map(id => ({ id, label: id }))} value={form.name} onChange={value => value && set("name")(value)} />
       <View style={{ gap: 8 }}><Text style={styles.label}>Dose</Text>
-        <Chips options={VACCINE_DOSES.map(id => ({ id, label: id }))} value={form.dose || ""} onChange={value => !saving && set("dose")(value)} /></View>
+        <Chips color={tint} options={VACCINE_DOSES.map(id => ({ id, label: id }))} value={form.dose || ""} onChange={value => !saving && set("dose")(value)} /></View>
       {statuses}
       <View style={styles.pair}>{dateField("date", form.status === "planned" ? "Data prevista" : "Data em que tomou", "", today("date"))}</View>
       <View style={{ gap: 8 }}>
         <View style={styles.pair}>{dateField("nextDate", "Próxima dose", "Opcional, conforme a carteirinha")}</View>
-        <Chips scroll options={NEXT_DOSE_SHIFTS.map(item => ({ id: item.id, label: item.label }))} value="" onChange={id => { const item = NEXT_DOSE_SHIFTS.find(entry => entry.id === id); if (item && !saving) set("nextDate")(shiftDisplayDate(form.date, item.shift)); }} />
+        <Chips color={tint} scroll options={NEXT_DOSE_SHIFTS.map(item => ({ id: item.id, label: item.label }))} value="" onChange={id => { const item = NEXT_DOSE_SHIFTS.find(entry => entry.id === id); if (item && !saving) set("nextDate")(shiftDisplayDate(form.date, item.shift)); }} />
       </View>
       {text("lot", "Lote", "Como está na carteirinha")}
       {text("location", "Posto ou clínica", "Onde tomou")}
@@ -87,7 +88,7 @@ export default function CareFormSheet({ form, setForm, personName, saving, error
 
     {kind === "appointment" ? <>
       {text("name", "Especialidade ou motivo", "Ex.: Cardiologia")}
-      <Chips scroll options={SPECIALTIES.map(id => ({ id, label: id }))} value={form.name} onChange={value => value && set("name")(value)} />
+      <Chips color={tint} scroll options={SPECIALTIES.map(id => ({ id, label: id }))} value={form.name} onChange={value => value && set("name")(value)} />
       {text("professional", "Profissional", "Nome de quem vai atender")}
       <View style={styles.pair}>
         {dateField("date", "Data", "")}
@@ -107,14 +108,14 @@ export default function CareFormSheet({ form, setForm, personName, saving, error
 }
 
 // Chips that toggle one time in the "08:00, 20:00" text.
-function TimeChips({ value, onToggle, disabled }) {
+function TimeChips({ value, onToggle, disabled, color }) {
   const active = timeList(value);
-  return <Chips scroll options={QUICK_TIMES.map(id => ({ id, label: id, icon: active.includes(id) ? "check" : undefined }))} multiple value={active} onChange={next => { if (disabled) return; const changed = [...next.filter(id => !active.includes(id)), ...active.filter(id => !next.includes(id))][0]; if (changed) onToggle(changed); }} />;
+  return <Chips color={tint} scroll options={QUICK_TIMES.map(id => ({ id, label: id, icon: active.includes(id) ? "check" : undefined }))} multiple value={active} onChange={next => { if (disabled) return; const changed = [...next.filter(id => !active.includes(id)), ...active.filter(id => !next.includes(id))][0]; if (changed) onToggle(changed); }} />;
 }
 // Chips that add or remove a phrase in a free text ("Urticária, Coceira").
-function ToggleChips({ options, text, onChange, disabled }) {
+function ToggleChips({ options, text, onChange, disabled, color }) {
   const active = String(text || "").split(",").map(item => item.trim());
-  return <Chips options={options.map(id => ({ id, label: id }))} multiple value={active} onChange={next => { if (disabled) return; const changed = [...next.filter(id => !active.includes(id)), ...active.filter(id => !next.includes(id))][0]; if (changed) onChange(toggleListText(text, changed)); }} />;
+  return <Chips color={tint} options={options.map(id => ({ id, label: id }))} multiple value={active} onChange={next => { if (disabled) return; const changed = [...next.filter(id => !active.includes(id)), ...active.filter(id => !next.includes(id))][0]; if (changed) onChange(toggleListText(text, changed)); }} />;
 }
 
 const createStyles = colors => StyleSheet.create({

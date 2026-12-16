@@ -8,18 +8,18 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAppTheme } from "../context/ThemeContext";
 import { fontFamily } from "../constants/theme";
 import BottomTab from "./BottomTab";
+import Header from "./Header";
 
 export function Screen({ navigation, title, subtitle, onBack, children, fab, tab = "History", scrollRef, bottomTab = true, right }) {
-  const { colors, styles } = useAppTheme(createStyles);
+  const { styles } = useAppTheme(createStyles);
   const back = onBack || (() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate(bottomTab ? "History" : "Welcome"));
+  // Same green header card as the medicines, appointments and vaccines screens.
   return <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-    <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Voltar" onPress={back} style={styles.back}><MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} /></TouchableOpacity>
-      <View style={{ flex: 1, alignItems: "center" }}><Text style={styles.headerTitle} numberOfLines={1}>{title}</Text>{subtitle ? <Text style={styles.headerSubtitle} numberOfLines={1}>{subtitle}</Text> : null}</View>
-      <View style={styles.back}>{right}</View>
-    </View>
-    <ScrollView ref={scrollRef} contentContainerStyle={[styles.content, !bottomTab && { paddingBottom: 48 }]} keyboardShouldPersistTaps="handled">{children}</ScrollView>
-    {fab ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={fab.label} onPress={fab.onPress} style={[styles.fab, !bottomTab && { bottom: 28 }]}><MaterialCommunityIcons name={fab.icon || "plus"} size={22} color={colors.surface} /><Text style={styles.fabText}>{fab.text || "Registrar"}</Text></TouchableOpacity> : null}
+    <ScrollView ref={scrollRef} contentContainerStyle={[styles.content, !bottomTab && { paddingBottom: 48 }]} keyboardShouldPersistTaps="handled">
+      <Header title={title} subtitle={subtitle} onBack={back} right={right} showBell={false} />
+      {children}
+    </ScrollView>
+    {fab ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={fab.label} onPress={fab.onPress} style={[styles.fab, !bottomTab && { bottom: 28 }]}><MaterialCommunityIcons name={fab.icon || "plus"} size={22} color={styles.fabText.color} /><Text style={styles.fabText}>{fab.text || "Registrar"}</Text></TouchableOpacity> : null}
     {bottomTab ? <BottomTab navigation={navigation} active={tab} /> : null}
   </SafeAreaView>;
 }

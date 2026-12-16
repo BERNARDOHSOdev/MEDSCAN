@@ -6,6 +6,7 @@ import { useAppTheme } from "../context/ThemeContext";
 import { fontFamily } from "../constants/theme";
 import { IconBubble, Pill, PrimaryButton, toneColor } from "./HealthUi";
 import { careKinds, careStatuses, displayDate } from "../utils/careRecords";
+import { kindColors } from "../utils/kindColors";
 import { vaccineStatus } from "../utils/vaccination";
 
 const STATUS_TONE = { active: "green", administered: "green", completed: "green", paused: "amber", planned: "amber", scheduled: "amber", inactive: "gray", cancelled: "gray" };
@@ -34,12 +35,12 @@ function lines(record) {
 }
 
 export default function CareRecordCard({ record, today, busy, onEdit, onArchive, children }) {
-  const { colors, styles } = useAppTheme(createStyles);
+  const { colors, styles, isDark } = useAppTheme(createStyles);
   const vaccine = record.kind === "vaccine" && !record.archived ? vaccineStatus(record, today) : null;
   const tint = toneColor(STATUS_TONE[record.status] || "gray", colors);
   return <View style={styles.card}>
     <View style={styles.head}>
-      <IconBubble icon={careKinds[record.kind].icon} color={colors.primary} size={44} />
+      <IconBubble icon={careKinds[record.kind].icon} color={kindColors(colors, isDark)[record.kind] || colors.primary} size={44} />
       <View style={{ flex: 1, gap: 6 }}>
         <Text style={styles.title}>{record.name}</Text>
         <View style={styles.pills}>
