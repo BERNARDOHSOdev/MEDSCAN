@@ -59,16 +59,19 @@ export function Loading() {
   return <ActivityIndicator color={colors.primary} style={{ paddingVertical: 40 }} />;
 }
 
+// Color for a status tone ("red", "amber", "green", "gray") in the current theme.
+export const toneColor = (tone, colors) => ({ red: colors.danger, amber: colors.alertText, green: colors.successText, gray: colors.textMuted, blue: colors.info }[tone] || colors.textMuted);
+
 export function Pill({ label, color, icon }) {
   const { styles } = useAppTheme(createStyles);
   return <View style={[styles.pill, { backgroundColor: `${color}1F` }]}>{icon ? <MaterialCommunityIcons name={icon} size={12} color={color} /> : null}<Text style={[styles.pillText, { color }]}>{label}</Text></View>;
 }
 
-export function Field({ label, hint, value, onChangeText, placeholder, keyboardType, multiline, secureTextEntry, autoCapitalize, maxLength, style }) {
+export function Field({ label, hint, value, onChangeText, placeholder, keyboardType, multiline, secureTextEntry, autoCapitalize, maxLength, style, editable = true }) {
   const { colors, styles } = useAppTheme(createStyles);
   return <View style={[{ gap: 6 }, style]}>
     {label ? <Text style={styles.fieldLabel}>{label}</Text> : null}
-    <TextInput accessibilityLabel={label || placeholder} value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={colors.textMuted} keyboardType={keyboardType} multiline={multiline} secureTextEntry={secureTextEntry} autoCapitalize={autoCapitalize} maxLength={maxLength} style={[styles.input, multiline && { minHeight: 88, textAlignVertical: "top", paddingTop: 12 }]} />
+    <TextInput accessibilityLabel={label || placeholder} value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={colors.textMuted} keyboardType={keyboardType} multiline={multiline} secureTextEntry={secureTextEntry} autoCapitalize={autoCapitalize} maxLength={maxLength} editable={editable} style={[styles.input, !editable && { opacity: 0.6 }, multiline && { minHeight: 88, textAlignVertical: "top", paddingTop: 12 }]} />
     {hint ? <Text style={styles.hint}>{hint}</Text> : null}
   </View>;
 }

@@ -2,6 +2,7 @@
 // timeline with every kind of record. Pure functions so they can be tested.
 import { groupAnalyses } from "./analysisGroups.js";
 import { VITAL_TYPES, formatVital, vitalHistory } from "./vitalTypes.js";
+import { vaccineOverview } from "./vaccination.js";
 
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const MONTH_NAMES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -42,10 +43,13 @@ export function recordSummary({ care = [], vitals = [], today = dayOf(new Date()
   const next = active.filter(item => item.kind === "appointment" && item.status === "scheduled" && item.date && item.date >= today)
     .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")))[0] || null;
   const questions = next?.questions ? next.questions.split("\n").map(line => line.trim()).filter(Boolean).length : 0;
+  const attention = vaccineOverview(active, today).attention;
   return {
     allergies, medications, vitals: latestVitals,
+    // The vaccine that is late or close, if any.
+    vaccine: attention ? { id: attention.record._id, name: attention.record.name, label: attention.status.label, tone: attention.status.tone, due: attention.status.due } : null,
     nextAppointment: next ? { id: next._id, name: next.name, date: next.date, time: next.time || "", professional: next.professional || "", location: next.location || "", questions, daysAway: Math.round((dayToTime(next.date) - dayToTime(today)) / 86400000) } : null,
-    empty: !allergies.length && !medications.length && !latestVitals.length && !next
+    empty: !allergies.length && !medications.length && !latestVitals.length && !next && !attention
   };
 }
 

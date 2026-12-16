@@ -24,6 +24,9 @@ test("summary lists active allergies and medicines, latest vitals and the next a
   assert.equal(summary.nextAppointment.name, "Retorno");
   assert.equal(summary.nextAppointment.daysAway, 5);
   assert.equal(summary.nextAppointment.questions, 2);
+  assert.equal(summary.vaccine, null);
+  const late = recordSummary({ care: [...care, { _id: "v2", kind: "vaccine", name: "Hepatite B", date: "2026-10-01", nextDate: "2026-12-01", status: "administered" }], vitals, today: "2026-12-16" });
+  assert.deepEqual(late.vaccine, { id: "v2", name: "Hepatite B", label: "Atrasada há 15 dias", tone: "red", due: "2026-12-01" });
   assert.equal(summary.empty, false);
   assert.equal(recordSummary({}).empty, true);
 });

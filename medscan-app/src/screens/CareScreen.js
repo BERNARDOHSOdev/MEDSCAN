@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState, useRef } from "react";
-import { ActivityIndicator, Alert, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAppTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import { useDesktop, desktopPage, desktopContent } from "../utils/responsive";
 import useCareData from "../utils/useCareData";
-import { careKinds, careRoutes, careStatuses, careTimeline, displayDate, careFormStatuses, createCareForm, careFormPayload } from "../utils/careRecords";
+import { careKinds, careRoutes, careTimeline, displayDate, localDate, createCareForm, careFormPayload } from "../utils/careRecords";
 import { timelineDate } from "../utils/caseTimeline";
 import { fontFamily } from "../constants/theme";
 import api from "../api/client";
@@ -14,6 +14,8 @@ import Header from "../components/Header";
 import Card from "../components/Card";
 import Button from "../components/Button";
 import Input from "../components/Input";
+import CareFormSheet from "../components/CareFormSheet";
+import CareRecordCard from "../components/CareRecordCard";
 import BottomTab from "../components/BottomTab";
 import MeasurementChart from "../components/MeasurementChart";
 
@@ -50,7 +52,7 @@ export default function CareScreen({ navigation, route }) {
   const listed=records.filter(record=>record.kind===section && Boolean(record.archived)===showArchived && matchesRecord(record,search)).sort((a,b)=>String(b.date || b.createdAt || "").localeCompare(String(a.date || a.createdAt || "")));
   const events=useMemo(()=>careTimeline(analyses,measurements,records,doses),[analyses,measurements,records,doses]).filter(event=>(filter==="all" || event.kind===filter) && matchesRecord({...event,...(event.analysis || event.record || {}),name:event.title,notes:[event.record?.notes,event.detail].filter(Boolean).join(" ")},search));
   function chip(label,selected,onPress,key=label){return <TouchableOpacity key={key} accessibilityRole="button" accessibilityState={{selected}} onPress={onPress} style={[styles.chip,selected && styles.chipActive]}><Text style={{color:selected?"white":colors.text,fontFamily,fontSize:12}}>{label}</Text></TouchableOpacity>;}
-  function edit(record){const nextForm=createCareForm(record?.kind || section, record);initialForm.current=JSON.stringify(nextForm);setFormError("");setForm(nextForm);}
+  function edit(record,preset){const nextForm={...createCareForm(record?.kind || section, record),...(preset || {})};initialForm.current=JSON.stringify(nextForm);setFormError("");setForm(nextForm);}
   function closeForm(){
     if(saving)return;
     if(JSON.stringify(form)===initialForm.current){setForm(null);return;}
@@ -80,7 +82,6 @@ export default function CareScreen({ navigation, route }) {
     try{const {data}=await api.post(`/care/${item.record._id}/doses`,{date:item.date,time:item.time});if(scopeRef.current!==requestScope)return;if(!data?._id)throw new Error();setDoses(items=>[data,...items.filter(dose=>dose._id!==data._id)]);}
     catch(error){if(scopeRef.current!==requestScope)return;setActionError(error.response?.data?.message || "Não foi possível registrar a tomada.");}finally{setBusy("");}
   }
-  const field=(key,label,placeholder,multiline=false)=><Input key={key} label={label} value={form?.[key] || ""} onChangeText={value=>setForm(current=>({...current,[key]:value}))} editable={!saving} placeholder={placeholder} multiline={multiline}/>;
   return <SafeAreaView style={[styles.safe,desktop && desktopPage]}><ScrollView contentContainerStyle={[styles.content,desktop && desktopContent]}>
     <Header title={title} subtitle={sectionDescriptions[section]} onBack={()=>navigation.canGoBack()?navigation.goBack():navigation.navigate("History")} showBell={false}/>
     <View style={styles.personBar}>
@@ -109,35 +110,20 @@ export default function CareScreen({ navigation, route }) {
       <Button title={`Adicionar ${careKinds[section]?.singular || "registro"}`} icon="plus" disabled={loading || Boolean(errors.care)} onPress={()=>edit(null)}/>
       {scheduledSection?<CareSchedule key={`${scope+section}:${route.params?.revision || ""}`} initialDate={route.params?.agendaDate} kind={section} records={records} doses={doses} onTaken={taken} onEdit={edit} busy={busy} unavailable={loading || Boolean(errors.care)}/>:null}
       {scheduledSection?<TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:showAllRecords}} onPress={()=>setShowAllRecords(value=>!value)} style={styles.recordsToggle}><Text style={styles.badge}>{showAllRecords?"Fechar lista de registros":"Gerenciar todos os registros"}</Text><MaterialCommunityIcons name={showAllRecords?"chevron-up":"chevron-down"} size={20} color={colors.primary}/></TouchableOpacity>:null}
-      {section==="vaccine" ? <VaccinationOverview records={records} unavailable={loading || Boolean(errors.care)}/>:null}
+      {section==="vaccine" ? <VaccinationOverview records={records} unavailable={loading || Boolean(errors.care)} age={people.find(person=>person.id===personId)?.age} personName={selectedName} onRegister={preset=>edit(null,{kind:"vaccine",...preset})} onOpen={edit}/>:null}
       {!scheduledSection || showAllRecords ? <>
       <Input label="Buscar nesta seção" icon="magnify" value={search} onChangeText={setSearch} placeholder="Nome ou informação do registro"/>
       <View style={styles.row}>{chip("Registros atuais",!showArchived,()=>setShowArchived(false))}{chip("Arquivados",showArchived,()=>setShowArchived(true))}</View>
       {!loading && !listed.length && !errors.care?<Text style={styles.note}>Nenhum registro {showArchived?"arquivado":"nesta seção"} para {selectedName}.</Text>:null}
-      {listed.map(record=><Card key={record._id} style={{gap:10}}><View style={styles.row}><MaterialCommunityIcons name={careKinds[record.kind].icon} size={24} color={colors.primary}/><Text style={[styles.heading,{flex:1}]}>{record.name}</Text></View><Text style={styles.badge}>{careStatuses[record.status]}{record.archived?" · Arquivado":""}</Text>
-        {record.dose?<Text style={styles.copy}>Dose: {record.dose}</Text>:null}{record.kind==="medication"?<Text style={styles.copy}>Todos os dias · {(record.times || []).join(" • ")}{record.startDate?`\nInício: ${displayDate(record.startDate)}`:""}{record.endDate?`\nTérmino: ${displayDate(record.endDate)}`:""}</Text>:null}
-        {record.date?<Text style={styles.copy}>{displayDate(record.date)} {record.time || ""}</Text>:null}{record.location?<Text style={styles.copy}>{record.location}</Text>:null}{record.reaction?<Text style={styles.copy}>Reação relatada: {record.reaction}</Text>:null}{record.severity?<Text style={styles.copy}>Gravidade informada: {record.severity}</Text>:null}{record.lot?<Text style={styles.copy}>Lote: {record.lot}</Text>:null}{record.notes?<Text style={styles.note}>{record.notes}</Text>:null}
-        <View style={styles.row}><Button title="Editar" variant="outline" disabled={Boolean(busy)} onPress={()=>edit(record)}/><Button title={record.archived?"Restaurar":"Arquivar"} variant="outline" disabled={Boolean(busy)} onPress={()=>update(record,{archived:!record.archived})}/></View>
+      {listed.map(record=><CareRecordCard key={record._id} record={record} today={localDate()} busy={Boolean(busy)} onEdit={()=>edit(record)} onArchive={()=>update(record,{archived:!record.archived})}>
         {record.kind==="appointment"?<AppointmentNotes record={record}/>:null}
-      </Card>)}
+      </CareRecordCard>)}
       </>:null}
     </>}
     </>}
   </ScrollView><BottomTab navigation={navigation} active="History"/>
-  <Modal visible={Boolean(form)} animationType="slide" onRequestClose={closeForm}><SafeAreaView style={styles.safe}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-    <Header title={`${form?._id?"Editar":"Adicionar"} ${careKinds[form?.kind]?.singular || "registro"}`} subtitle={selectedName} onBack={closeForm} showBell={false}/>
-    {form?<>
-      {field("name",form.kind==="allergy"?"Substância ou medicamento":"Nome",form.kind==="appointment"?"Especialidade ou profissional":"Nome do registro")}
-      {form.kind==="medication"?<>{field("dose","Dose conforme a prescrição","Ex.: 1 comprimido de 10 mg")}{field("times","Horários diários, separados por vírgula","08:00, 20:00")}{field("startDate","Início (opcional)","DD/MM/AAAA")}{field("endDate","Término (opcional)","DD/MM/AAAA")}<Text style={styles.note}>Copie o esquema prescrito. Para uso eventual ou frequência diferente de diária, registre a orientação nas observações e mantenha a agenda pausada.</Text></>:null}
-      {form.kind==="allergy"?<>{field("reaction","Reação relatada","Descreva o que aconteceu",true)}{field("severity","Gravidade informada (opcional)","Conforme orientação recebida")}{field("date","Data em que foi identificada (opcional)","DD/MM/AAAA")}</>:null}
-      {form.kind==="vaccine"?<>{field("dose","Dose (opcional)","Ex.: 1ª dose ou reforço")}{field("date","Data recebida ou prevista","DD/MM/AAAA")}{field("nextDate","Próxima dose informada (opcional)","DD/MM/AAAA")}{field("lot","Lote (opcional)","Conforme a carteira")}{field("location","Posto ou clínica (opcional)","Local informado")}</>:null}
-      {form.kind==="appointment"?<>{field("professional","Profissional (opcional)","Nome de quem vai atender")}{field("date","Data da consulta","DD/MM/AAAA")}{field("time","Horário","HH:MM")}{field("location","Local ou endereço (opcional)","Clínica, posto ou atendimento online")}<Text style={styles.heading}>Antes da consulta</Text><Text style={styles.note}>Organize o que deseja conversar e levar. Use uma linha para cada item.</Text>{field("questions","Perguntas que quero fazer","Ex.: O que mudou nos meus exames?",true)}{field("documents","Documentos que preciso levar","Ex.: Exames recentes, receitas e documento de identificação",true)}<Text style={styles.heading}>Depois da consulta</Text>{field("instructions","Orientações recebidas","Registre o que o profissional orientou e os próximos passos.",true)}</>:null}
-      <Text style={styles.heading}>Situação</Text><View style={styles.row}>{careFormStatuses[form.kind].map(status=>chip(careStatuses[status],form.status===status,()=>!saving && setForm(current=>({...current,status})),status))}</View>
-      {field("notes","Observações (opcional)","Informações que deseja guardar",true)}
-      {formError?<Text accessibilityRole="alert" style={styles.error}>{formError}</Text>:null}
-      <Button title="Salvar registro" loading={saving} onPress={save}/><Button title="Cancelar" variant="outline" disabled={saving} onPress={closeForm}/>
-    </>:null}
-  </ScrollView></SafeAreaView></Modal></SafeAreaView>;
+  <CareFormSheet form={form} setForm={setForm} personName={selectedName} saving={saving} error={formError} onSave={save} onClose={closeForm}/>
+  </SafeAreaView>;
 }
 const createStyles=colors=>StyleSheet.create({
   safe:{flex:1,backgroundColor:colors.background},content:{padding:20,paddingBottom:130,gap:17,width:"100%",maxWidth:860,alignSelf:"center"},

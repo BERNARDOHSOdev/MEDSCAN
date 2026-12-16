@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const Profile = require("../models/Profile");
 
 const BLOOD_TYPES = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", ""];
-const TEXT_FIELDS = { fullName: 120, allergies: 600, conditions: 600, medications: 600, notes: 600 };
+const TEXT_FIELDS = { fullName: 120, allergies: 600, conditions: 600, medications: 600, vaccines: 300, notes: 600 };
 
 const newPublicId = () => crypto.randomBytes(12).toString("base64url");
 
@@ -59,8 +59,8 @@ async function publicCard(req, res, next) {
     if (typeof id !== "string" || !/^[A-Za-z0-9_-]{16}$/.test(id)) return res.status(404).json({ message: "Cartão de emergência não encontrado ou desativado." });
     const profile = await Profile.findOneAndUpdate({ "emergencyCard.publicId": id, "emergencyCard.enabled": true }, { $inc: { "emergencyCard.accessCount": 1 }, $set: { "emergencyCard.lastAccessAt": new Date() } }, { new: true }).lean();
     if (!profile) return res.status(404).json({ message: "Cartão de emergência não encontrado ou desativado." });
-    const { fullName, bloodType, allergies, conditions, medications, notes, organDonor, contacts, updatedAt } = profile.emergencyCard;
-    return res.json({ fullName, bloodType, allergies, conditions, medications, notes, organDonor, contacts, updatedAt });
+    const { fullName, bloodType, allergies, conditions, medications, vaccines, notes, organDonor, contacts, updatedAt } = profile.emergencyCard;
+    return res.json({ fullName, bloodType, allergies, conditions, medications, vaccines: vaccines || "", notes, organDonor, contacts, updatedAt });
   } catch (error) { next(error); }
 }
 

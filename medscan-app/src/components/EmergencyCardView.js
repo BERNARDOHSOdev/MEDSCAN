@@ -21,9 +21,10 @@ export default function EmergencyCardView({ card, interactive = true }) {
       {block("alert-octagon-outline", "Alergias", card.allergies)}
       {block("clipboard-pulse-outline", "Condições de saúde", card.conditions)}
       {block("pill", "Medicamentos em uso", card.medications)}
+      {block("needle", "Vacinas", card.vaccines)}
       {block("information-outline", "Observações", card.notes)}
       {card.organDonor ? <View style={styles.donor}><MaterialCommunityIcons name="hand-heart-outline" size={18} color={colors.primary} /><Text style={styles.donorText}>Doador(a) de órgãos</Text></View> : null}
-      {!card.allergies && !card.conditions && !card.medications && !card.notes ? <Text style={styles.blockText}>Nenhuma informação médica preenchida.</Text> : null}
+      {!card.allergies && !card.conditions && !card.medications && !card.vaccines && !card.notes ? <Text style={styles.blockText}>Nenhuma informação médica preenchida.</Text> : null}
       {card.contacts?.length ? <View style={{ gap: 8 }}>
         <View style={styles.blockHead}><MaterialCommunityIcons name="phone-outline" size={18} color={RED} /><Text style={styles.blockTitle}>Contatos de emergência</Text></View>
         {card.contacts.map(contact => <TouchableOpacity key={contact.phone + contact.name} accessibilityRole="button" accessibilityLabel={`Ligar para ${contact.name}`} disabled={!interactive} onPress={() => call(contact.phone)} style={styles.contact}>

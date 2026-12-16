@@ -13,9 +13,10 @@ import { emergencyUrl } from "../utils/publicLinks";
 import { copyOrShare } from "../utils/copyText";
 import { writeEmergencyCopy } from "../utils/emergencyCopy";
 import { dateTimeLabel } from "../utils/healthDates";
+import { displayDate } from "../utils/careRecords";
 
 const BLOOD = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map(id => ({ id, label: id }));
-const blank = name => ({ enabled: true, fullName: name || "", bloodType: "", allergies: "", conditions: "", medications: "", notes: "", organDonor: false, contacts: [] });
+const blank = name => ({ enabled: true, fullName: name || "", bloodType: "", allergies: "", conditions: "", medications: "", vaccines: "", notes: "", organDonor: false, contacts: [] });
 
 export default function EmergencyCardScreen({ navigation }) {
   const { colors, styles } = useAppTheme(createStyles);
@@ -47,8 +48,11 @@ export default function EmergencyCardScreen({ navigation }) {
       const records = response.data.records || [];
       const allergies = records.filter(item => item.kind === "allergy" && item.status === "active" && !item.archived).map(item => item.reaction ? `${item.name} (${item.reaction})` : item.name);
       const medications = records.filter(item => item.kind === "medication" && item.status === "active" && !item.archived).map(item => `${item.name} ${item.dose || ""}`.trim());
-      set({ allergies: allergies.join(", ") || form.allergies, medications: medications.join(", ") || form.medications });
-      setNotice(allergies.length || medications.length ? "Alergias e medicamentos copiados do prontuário. Confira antes de salvar." : "Não há alergias ou medicamentos ativos no prontuário.");
+      // Last tetanus shot, the one an emergency team asks about first.
+      const tetanus = records.filter(item => item.kind === "vaccine" && item.status === "administered" && !item.archived && item.date && /\bdt\b|dupla adulto|dtpa|tdap|tetano|tétano/i.test(item.name)).map(item => item.date).sort().at(-1);
+      const vaccines = tetanus ? `Tétano (dT): última dose em ${displayDate(tetanus)}` : "";
+      set({ allergies: allergies.join(", ") || form.allergies, medications: medications.join(", ") || form.medications, vaccines: vaccines || form.vaccines });
+      setNotice(allergies.length || medications.length || vaccines ? "Alergias, medicamentos e vacina do tétano copiados do prontuário. Confira antes de salvar." : "Não há alergias, medicamentos ativos ou vacina do tétano no prontuário.");
     } catch (_) { setError("Não foi possível ler o prontuário."); }
     finally { setFilling(false); }
   }
@@ -95,6 +99,7 @@ export default function EmergencyCardScreen({ navigation }) {
         <Field label="Alergias" value={form.allergies} onChangeText={allergies => set({ allergies })} placeholder="Ex.: Dipirona, penicilina, frutos do mar" multiline maxLength={600} />
         <Field label="Condições de saúde" value={form.conditions} onChangeText={conditions => set({ conditions })} placeholder="Ex.: Diabetes tipo 1, asma, epilepsia" multiline maxLength={600} />
         <Field label="Medicamentos em uso" value={form.medications} onChangeText={medications => set({ medications })} placeholder="Ex.: Insulina, anticoagulante" multiline maxLength={600} />
+        <Field label="Vacinas importantes" value={form.vaccines || ""} onChangeText={vaccines => set({ vaccines })} placeholder="Ex.: Tétano (dT): última dose em 10/03/2022" multiline maxLength={300} />
         <Field label="Observações" value={form.notes} onChangeText={notes => set({ notes })} placeholder="Ex.: Uso marca-passo. Plano de saúde X." multiline maxLength={600} />
         <View style={styles.switchInline}><Text style={[styles.rowTitle, { flex: 1 }]}>Sou doador(a) de órgãos</Text><Switch accessibilityLabel="Doador de órgãos" value={form.organDonor} onValueChange={organDonor => set({ organDonor })} trackColor={{ false: colors.switchOff, true: colors.primary }} thumbColor="#FFFFFF" /></View>
       </Card>
