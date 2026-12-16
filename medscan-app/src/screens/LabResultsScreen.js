@@ -12,7 +12,7 @@ import { brDate, isoDay, longDay, parseBrDate, shortDay } from "../utils/healthD
 import { formatNumber, parseNumber, referenceLabel, suggestExams } from "../utils/labCatalog";
 import usePersonName from "../utils/usePersonName";
 
-const BLUE = "#3B7DD8", BLUE_DARK = "#8DB8F5";
+const BLUE = "#4F7FC0", BLUE_DARK = "#8FB5E8";
 const time = day => new Date(`${day}T12:00:00`).getTime();
 
 function Spark({ points, color }) {

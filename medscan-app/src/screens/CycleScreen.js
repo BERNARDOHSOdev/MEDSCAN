@@ -10,7 +10,7 @@ import { CYCLE_SYMPTOMS, FLOWS, dayMarks } from "../utils/cycleCalendar";
 import { MONTH_NAMES, brDate, daysBetween, isoDay, longDay, monthGrid, parseBrDate, shortDay } from "../utils/healthDates";
 import usePersonName from "../utils/usePersonName";
 
-const PINK = "#D9577E", PINK_DARK = "#F497B5";
+const PINK = "#C0607A", PINK_DARK = "#EBA0B8";
 const WEEK = ["D", "S", "T", "Q", "Q", "S", "S"];
 
 export default function CycleScreen({ navigation, route }) {
