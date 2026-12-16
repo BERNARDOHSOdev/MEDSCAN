@@ -21,6 +21,7 @@ import Button from "../components/Button";
 import BrandHero from "../components/BrandHero";
 import Input from "../components/Input";
 import MedicalNotice from "../components/MedicalNotice";
+import AiConsentModal from "../components/AiConsentModal";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { fontFamily, radius, shadows } from "../constants/theme";
@@ -131,6 +132,7 @@ export default function AnalyzeScreen({ navigation, route }) {
     });
   }
 
+  const [consentVisible, setConsentVisible] = useState(false);
   async function handleAnalyze() {
     if (!symptoms.trim() && !selectedImage) {
       setErrorMessage("Descreva os sintomas ou selecione uma imagem para análise.");
@@ -176,6 +178,10 @@ export default function AnalyzeScreen({ navigation, route }) {
     } catch (error) {
       await draft.update({ status: "interrupted" });
       if (error.code === "ERR_CANCELED") return;
+      if (error.response?.data?.code === "AI_CONSENT_REQUIRED") {
+        setConsentVisible(true);
+        return;
+      }
       if (error.response?.status === 401 || error.response?.status === 403) {
         setSessionExpired(true);
         setPeopleReady(false);
@@ -286,6 +292,7 @@ export default function AnalyzeScreen({ navigation, route }) {
         </ScrollView>
       </KeyboardAvoidingView>
       <BottomTab navigation={navigation} active="Analyze" />
+      <AiConsentModal visible={consentVisible} onClose={() => setConsentVisible(false)} onAccept={() => { setConsentVisible(false); setTimeout(handleAnalyze, 0); }} />
     </SafeAreaView>
   );
 }

@@ -14,7 +14,7 @@ import { useAuth } from "../context/AuthContext";
 import { fontFamily, radius, shadows } from "../constants/theme";
 import MedscanWordmark from "../components/MedscanWordmark";
 import { findMonitoredPerson } from "../utils/monitoredPeople";
-import { demoVitals } from "../utils/demoVitals";
+import { VITAL_TYPES, formatVital, recordValue } from "../utils/vitalTypes";
 import useMonitoringData from "../utils/useMonitoringData";
 
 export default function MonitoringScreen({ navigation }) {
@@ -26,7 +26,8 @@ export default function MonitoringScreen({ navigation }) {
   const selectedPerson = findMonitoredPerson(selectedPersonId, people);
   const vitals = monitoring.vitals || {};
   const alerts = monitoring.alerts || [];
-  const hasDemoVitals = ["heartRate", "glucose", "bloodPressure", "sleep"].some(key => vitals[key] == null);
+  const hasVitals = VITAL_TYPES.some(type => recordValue(vitals, type));
+  const statusLabel = hasVitals ? "Medições registradas" : "Nenhuma medição registrada";
 
   return (
     <SafeAreaView style={[styles.safe, desktop && desktopPage]}>
@@ -48,7 +49,7 @@ export default function MonitoringScreen({ navigation }) {
           <Text style={styles.heroSubtitle}>Acompanhe sinais vitais, alertas e dispositivos em um só lugar</Text>
           <View style={styles.heroBadge}>
             <View style={styles.heroDot}/>
-            <Text style={styles.heroBadgeText}>{hasDemoVitals ? "Dados de demonstração" : "Medições registradas"}</Text>
+            <Text style={styles.heroBadgeText}>{statusLabel}</Text>
           </View>
         </LinearGradient>
         <View style={styles.body}>
@@ -66,7 +67,7 @@ export default function MonitoringScreen({ navigation }) {
                 </Text>
                 <View style={styles.statusBadge}>
                   <View style={styles.statusDot} />
-                  <Text style={styles.statusText}>{hasDemoVitals ? "Dados de demonstração" : monitoring.monitoredPerson?.status || "Medições registradas"}</Text>
+                  <Text style={styles.statusText}>{hasVitals ? monitoring.monitoredPerson?.status || statusLabel : statusLabel}</Text>
                 </View>
               </View>
             </View>
@@ -143,22 +144,24 @@ export default function MonitoringScreen({ navigation }) {
           <TouchableOpacity
             style={styles.measureAction}
             activeOpacity={0.86}
-            onPress={() => navigation.navigate("History", { personId: selectedPersonId, openMeasurement: true, revision: Date.now() })}
+            onPress={() => navigation.navigate("Vitals", { personId: selectedPersonId })}
           >
             <MaterialCommunityIcons name="plus" size={19} color={colors.primary} />
             <Text style={styles.measureActionText}>Registrar medição</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.measureMeta}>
-          <Text style={styles.updated}>{hasDemoVitals ? "Dados de demonstração" : "Medições registradas"}</Text>
+          <Text style={styles.updated}>{statusLabel}</Text>
           <MaterialCommunityIcons name="refresh" size={18} color={colors.textMuted} />
         </View>
 
         <View style={styles.grid}>
-          <HealthCard status={vitals.heartRate == null ? "Demonstração" : "Registrado"} title="Frequência cardíaca" value={vitals.heartRate ?? demoVitals.heartRate} unit="bpm" icon="heart-pulse" color={isDark ? "#F497A7" : "#D86879"} pulse />
-          <HealthCard status={vitals.glucose == null ? "Demonstração" : "Registrado"} title="Glicose" value={vitals.glucose ?? demoVitals.glucose} unit="mg/dL" icon="water-outline" color={isDark ? "#70DCB4" : "#199D7C"} />
-          <HealthCard status={vitals.bloodPressure == null ? "Demonstração" : "Registrado"} title="Pressão arterial" value={vitals.bloodPressure ?? demoVitals.bloodPressure} unit="mmHg" icon="gauge" color={isDark ? "#79C3EB" : "#388FB9"} />
-          <HealthCard title="Sono" value={vitals.sleep ?? demoVitals.sleep} unit="" icon="sleep" color={isDark ? "#C3ABF4" : "#7E57C2"} status={vitals.sleep == null ? "Demonstração" : "Registrado"} bars />
+          {VITAL_TYPES.map(type => {
+            const value = formatVital(recordValue(vitals, type), type);
+            return <TouchableOpacity key={type.id} accessibilityRole="button" activeOpacity={0.86} style={{ flexBasis: "45%", flexGrow: 1, minWidth: 0 }} onPress={() => navigation.navigate("Vitals", value ? { personId: selectedPersonId, type: type.id } : { personId: selectedPersonId, record: type.id })}>
+              <HealthCard title={type.title} value={value ?? "—"} unit={value ? type.unit : "Toque para registrar"} icon={type.icon} color={isDark ? type.darkColor : type.color} status="Registrado" style={{ flexBasis: "auto", flexGrow: 1 }} />
+            </TouchableOpacity>;
+          })}
         </View>
 
         <View style={styles.sectionHeader}>

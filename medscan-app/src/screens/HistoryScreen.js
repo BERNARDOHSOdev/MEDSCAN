@@ -3,20 +3,20 @@ import { useAppTheme } from "../context/ThemeContext";
 import { groupAnalyses } from "../utils/analysisGroups";
 import { useDesktop, desktopPage, desktopContent } from "../utils/responsive";
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import BottomTab from "../components/BottomTab";
 import BrandHero from "../components/BrandHero";
 import Button from "../components/Button";
-import Input from "../components/Input";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { fontFamily } from "../constants/theme";
 import { getMonitoredPeople, MONITORED_PERSON_STORAGE_KEY } from "../utils/monitoredPeople";
 import { setStoredItem } from "../utils/storage";
 import RecordSearch from "../components/RecordSearch";
+import { contextOf, vitalSummaryLines } from "../utils/vitalTypes";
 
 function dateTime(value) {
   const date = new Date(value);
@@ -47,16 +47,10 @@ export default function HistoryScreen({ navigation, route }) {
   const [monitoringError, setMonitoringError] = useState("");
   const [expanded, setExpanded] = useState("events");
   const [revision, setRevision] = useState(0);
-  const [modal, setModal] = useState(false);
-  const [heartRate, setHeartRate] = useState("");
-  const [glucose, setGlucose] = useState("");
-  const [note, setNote] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
   useEffect(() => {
     if (route.params?.personId) setPersonId(route.params.personId);
     if (route.params?.section) setExpanded(route.params.section);
-    if (route.params?.openMeasurement) { setSaveError(""); setModal(true); }
+    if (route.params?.openMeasurement) navigation.navigate("Vitals", { personId: route.params?.personId || personId });
   }, [route.params?.personId, route.params?.section, route.params?.openMeasurement, route.params?.revision]);
   const selectedPerson = people.find(person => person.id === personId);
 
@@ -88,23 +82,6 @@ export default function HistoryScreen({ navigation, route }) {
 
   async function selectPerson(id) { setHistory([]); setCareRecords([]); setMonitoring({ records: [], events: [] }); setPersonId(id); await setStoredItem(MONITORED_PERSON_STORAGE_KEY, id); }
   function toggle(id) { setExpanded(current => current === id ? "" : id); }
-  async function saveMeasurement() {
-    if (saving || loading || monitoringError) return;
-    const values = {};
-    for (const [key, raw] of [["heartRate",heartRate],["glucose",glucose]]) {
-      if (!raw.trim()) continue;
-      const value = Number(raw.replace(",", "."));
-      if (!Number.isFinite(value) || value <= 0) { setSaveError("Informe valores numéricos positivos."); return; }
-      values[key] = value;
-    }
-    if (!Object.keys(values).length) { setSaveError("Preencha pelo menos uma medição."); return; }
-    setSaving(true); setSaveError("");
-    try {
-      await api.post("/monitoring", { ...values, monitoredPersonId: personId, measuredAt: new Date().toISOString(), note });
-      setModal(false); setHeartRate(""); setGlucose(""); setNote(""); setRevision(value => value + 1); setExpanded("records");
-    } catch (_error) { setSaveError("Não foi possível salvar a medição. Tente novamente."); }
-    finally { setSaving(false); }
-  }
   function analysisList(type) {
     const items = groupAnalyses(history, preferences.oldestFirst).filter(group => type === "symptoms" ? group.original.type === "symptoms" : group.original.type !== "symptoms");
     return <View style={styles.analysisList}>
@@ -153,12 +130,11 @@ export default function HistoryScreen({ navigation, route }) {
           {monitoringError ? <Text style={styles.notice}>{monitoringError}</Text> : !monitoring.events.length ? <Text style={styles.notice}>{loading ? "Carregando registros…" : "Ainda não há variações para comparar. São necessárias duas medições diferentes do mesmo indicador."}</Text> : monitoring.events.map(event => <View key={event.id} style={styles.event}><View style={styles.eventTitle}><MaterialCommunityIcons name={event.change > 0 ? "trending-up" : "trending-down"} size={20} color={colors.primary} /><Text style={styles.rowTitle}>{event.label}</Text></View><Text style={styles.values}>{event.previousValue} → {event.value} <Text style={styles.unit}>{event.unit}</Text></Text><Text style={styles.muted}>De {dateTime(event.previousAt)}</Text><Text style={styles.muted}>Para {dateTime(event.measuredAt)}</Text><Text style={styles.muted}>{event.change > 0 ? "Aumento" : "Redução"} de {Math.abs(event.change)} {event.unit} · intervalo de {event.intervalMinutes} min</Text>{event.note ? <Text style={styles.note}>{event.note}</Text> : null}</View>)}
         </View> : null}
         <Row icon="clipboard-pulse-outline" title="Relatório de medições" subtitle="Valores, datas e observações" expanded={expanded === "records"} onPress={() => toggle("records")} />
-        {expanded === "records" ? <View style={styles.expanded}>{monitoringError ? <Text style={styles.notice}>{monitoringError}</Text> : !monitoring.records.length ? <Text style={styles.muted}>Nenhuma medição registrada.</Text> : monitoring.records.map(record => <View key={record._id} style={styles.entry}><Text style={styles.rowTitle}>{dateTime(record.measuredAt)}</Text>{record.heartRate != null ? <Text style={styles.note}>Frequência cardíaca: {record.heartRate} bpm</Text> : null}{record.glucose != null ? <Text style={styles.note}>Glicose: {record.glucose} mg/dL</Text> : null}{record.note ? <Text style={styles.muted}>{record.note}</Text> : null}</View>)}<Text style={styles.muted}>Até 100 medições recentes · horários locais do aparelho.</Text></View> : null}
+        {expanded === "records" ? <View style={styles.expanded}>{monitoringError ? <Text style={styles.notice}>{monitoringError}</Text> : !monitoring.records.length ? <Text style={styles.muted}>Nenhuma medição registrada.</Text> : monitoring.records.map(record => <View key={record._id} style={styles.entry}><Text style={styles.rowTitle}>{dateTime(record.measuredAt)}</Text>{vitalSummaryLines(record).map(line => <Text key={line} style={styles.note}>{line}</Text>)}{contextOf(record.context) ? <Text style={styles.muted}>Contexto: {contextOf(record.context).label}</Text> : null}{record.note ? <Text style={styles.muted}>{record.note}</Text> : null}</View>)}<Text style={styles.muted}>Até 100 medições recentes · horários locais do aparelho.</Text></View> : null}
       </View>
-      {token ? <Button title="Registrar medição" icon="plus" variant="outline" disabled={loading || Boolean(monitoringError)} onPress={() => { setSaveError(""); setModal(true); }} /> : null}
+      {token ? <Button title="Sinais vitais" icon="heart-pulse" variant="outline" onPress={() => navigation.navigate("Vitals", { personId })} /> : null}
     </ScrollView>
     <BottomTab navigation={navigation} active="History" />
-    <Modal visible={modal} animationType="slide" onRequestClose={() => !saving && setModal(false)}><SafeAreaView style={styles.safe}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><Text style={styles.title}>Registrar medição</Text><Text style={styles.muted}>{selectedPerson?.name} · o registro usará a data e o horário do envio.</Text><Input label="Frequência cardíaca (bpm)" value={heartRate} onChangeText={setHeartRate} keyboardType="decimal-pad" placeholder="Valor medido" /><Input label="Glicose (mg/dL)" value={glucose} onChangeText={setGlucose} keyboardType="decimal-pad" placeholder="Valor medido" /><Input label="Observação (opcional)" value={note} onChangeText={setNote} multiline placeholder="Ex.: após caminhar, em repouso ou após refeição" />{saveError ? <Text accessibilityRole="alert" style={styles.error}>{saveError}</Text> : null}<Button title="Salvar medição" loading={saving} onPress={saveMeasurement} /><Button title="Cancelar" variant="outline" disabled={saving} onPress={() => setModal(false)} /></ScrollView></SafeAreaView></Modal>
   </SafeAreaView>;
 }
 const createStyles = (colors) => StyleSheet.create({

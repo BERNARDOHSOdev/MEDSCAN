@@ -130,6 +130,13 @@ export default function ResultScreen({ navigation, route }) {
         </View>}
         <View style={[styles.body, !desktop && styles.mobileBody]}>
         {isLocal ? <Text style={styles.legacy}>Este registro foi gerado por regras locais ou demonstração, sem análise do Gemini. Faça uma nova análise para obter uma orientação atualizada.</Text> : null}
+        {result.emergency ? <View accessibilityRole="alert" style={styles.emergency}>
+          <View style={styles.overviewTop}><MaterialCommunityIcons name="phone-alert" size={24} color="white" /><Text style={styles.eyebrow}>POSSÍVEL EMERGÊNCIA</Text></View>
+          <Text style={styles.emergencyTitle}>Ligue 192 agora</Text>
+          <Text style={styles.emergencyCopy}>Seu relato menciona: {(result.emergency.signs || []).join(", ").toLowerCase()}. Não espere pelo aplicativo.</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ligar para o SAMU, 192" onPress={() => Linking.openURL("tel:192")} style={styles.callButton}><MaterialCommunityIcons name="phone" size={22} color="#B42318" /><Text style={styles.callText}>Ligar para o SAMU · 192</Text></TouchableOpacity>
+          {result.emergency.selfHarm ? <TouchableOpacity accessibilityRole="button" onPress={() => Linking.openURL("tel:188")} style={[styles.callButton, { backgroundColor: "#FFFFFF22" }]}><MaterialCommunityIcons name="hand-heart-outline" size={22} color="white" /><Text style={[styles.callText, { color: "white" }]}>Conversar com o CVV · 188</Text></TouchableOpacity> : null}
+        </View> : null}
         <View style={[styles.overview, !desktop && styles.mobileOverview, urgent && styles.urgent]}>
           <View style={styles.overviewTop}><MaterialCommunityIcons name={urgent ? "alert-circle-outline" : "creation"} size={22} color="white" /><Text style={styles.eyebrow}>{urgent ? "ATENÇÃO AO PRÓXIMO PASSO" : "LEITURA DO SEU RELATO"}</Text></View>
           <Text style={[styles.title, !desktop && styles.mobileTitle]}>{analysis.possibleCondition || result.possibleCondition || "Orientação de saúde"}</Text>
@@ -138,6 +145,7 @@ export default function ResultScreen({ navigation, route }) {
           <Text style={styles.limit}>Orientação informativa, sem confirmação de diagnóstico.</Text>
           <Text style={styles.limit}>{timelineDate(analysis.createdAt)}{versions.length > 1 ? ` · ${String(versions.at(-1)?._id) === String(analysis._id) ? "Registro mais recente" : "Registro anterior"}` : ""}</Text>
         </View>
+        <Section title="Sinais de alerta: procure atendimento se aparecerem" icon="alert-outline" items={report.redFlags} alert />
         <Button title="Resumo para levar à consulta" icon="file-document-outline" variant="outline" onPress={() => navigation.navigate("ConsultationSummary", { analysisId: analysis._id, personId: analysis.monitoredPersonId || "self" })} />
         <CaseTimeline key={String(analysis._id)} versions={versions} selectedId={analysis._id} loading={timelineLoading} error={timelineError} onRetry={() => setTimelineRevision(value => value + 1)} disabled={saving} onSelect={version => navigation.setParams({ analysis: version, caseVersions: versions, imageUri: null })} />
         {analysis.symptoms ? <Section title="O que você contou" icon="message-text-outline" text={analysis.symptoms} /> : null}
@@ -149,7 +157,6 @@ export default function ResultScreen({ navigation, route }) {
         <Section title="Possíveis explicações" icon="magnify" items={report.possibleExplanations} />
         <Section title="Observações da imagem" icon="image-outline" text={result.visualFindings} />
         <Section title="O que fazer agora" icon="check-circle-outline" items={report.nextSteps} />
-        <Section title="Sinais de alerta" icon="alert-outline" items={report.redFlags} alert />
         <Section title="Quando buscar atendimento" icon="hospital-building" text={report.whenToSeekCare} />
         {questions.length ? <Section title="Para entender melhor" icon="comment-question-outline" items={questions} /> : null}
         <Card style={{ gap: 16 }}>
@@ -176,6 +183,11 @@ export default function ResultScreen({ navigation, route }) {
 }
 
 const createStyles = (colors) => StyleSheet.create({
+  emergency: { backgroundColor: "#B42318", borderRadius: 24, padding: 20, gap: 10 },
+  emergencyTitle: { fontFamily, fontSize: 28, fontWeight: "800", color: "white", letterSpacing: -0.5 },
+  emergencyCopy: { fontFamily, fontSize: 15, lineHeight: 22, color: "white" },
+  callButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "white", borderRadius: 16, paddingVertical: 16, marginTop: 4 },
+  callText: { fontFamily, fontSize: 17, fontWeight: "800", color: "#B42318" },
   mobileHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
   backButton: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
   mobileHeading: { fontFamily, fontSize: 20, fontWeight: "700", color: colors.text },
