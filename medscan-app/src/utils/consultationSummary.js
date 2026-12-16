@@ -1,4 +1,5 @@
 import { getCaseVersions, timelineEntry, timelineDate } from "./caseTimeline";
+import { contextOf, vitalSummaryLines } from "./vitalTypes";
 const text = value => typeof value === "string" ? value : "";
 const itemText = value => typeof value === "string" ? value : [value?.label, value?.text].filter(Boolean).join(": ");
 const sentence = value => {
@@ -18,7 +19,7 @@ export function consultationSummary(analysis, history, records, personName) {
     }) },
     { title: "2. Medições registradas", note: "Até 100 medições recentes desta pessoa, conforme o prontuário. Podem não estar relacionadas a este relato. Valores de demonstração foram excluídos; estes registros não confirmam precisão de um dispositivo.", entries: records.filter(record => record.source === "recorded" && (record.monitoredPersonId || "self") === personId).map(record => ({
       title: timelineDate(record.measuredAt),
-      body: [Number.isFinite(record.heartRate) && `Frequência cardíaca: ${record.heartRate} bpm`, Number.isFinite(record.glucose) && `Glicose: ${record.glucose} mg/dL`, record.bloodPressure && `Pressão: ${record.bloodPressure} mmHg`, record.sleep && `Sono: ${record.sleep}`, record.note && `Observação: ${record.note}`].filter(Boolean).join("\n") || "Sem valores disponíveis."
+      body: [...vitalSummaryLines(record), record.sleep && `Sono: ${record.sleep}`, contextOf(record.context) && `Contexto da medição: ${contextOf(record.context).label}`, record.note && `Observação: ${record.note}`].filter(Boolean).join("\n") || "Sem valores disponíveis."
     })) },
     { title: "3. Interpretações da IA", note: "Conteúdo automático de cada versão, separado dos relatos. Não é diagnóstico nem substitui avaliação profissional.", entries: versions.map(version => {
       const result = version.result || version;

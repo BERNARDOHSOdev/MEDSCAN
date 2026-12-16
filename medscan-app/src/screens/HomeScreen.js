@@ -6,21 +6,18 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-nati
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { HeaderArtwork, RecordArtwork, VitalSparkline } from "../components/HomeArtwork";
+import { HeaderArtwork, RecordArtwork } from "../components/HomeArtwork";
 import BottomTab from "../components/BottomTab";
 import ActionRow from "../components/ActionRow";
 import { useAuth } from "../context/AuthContext";
 import { fontFamily } from "../constants/theme";
 import MedscanWordmark from "../components/MedscanWordmark";
-import { demoVitals } from "../utils/demoVitals";
+import api from "../api/client";
+import { formatVital, recordValue, vitalType } from "../utils/vitalTypes";
 import DailyCarePanel from "../components/DailyCarePanel";
 
-const metrics = [
-  { title: "Glicose", icon: "water-outline", unit: "mg/dL", value: demoVitals.glucose, color: "#199D7C", darkColor: "#70DCB4" },
-  { title: "Frequência", icon: "heart-pulse", unit: "bpm", value: demoVitals.heartRate, color: "#D86879", darkColor: "#F497A7", pulse: true },
-  { title: "Pressão", icon: "gauge", unit: "mmHg", value: demoVitals.bloodPressure, color: "#388FB9", darkColor: "#79C3EB" },
-  { title: "Atividade", icon: "shoe-print", unit: "passos", value: demoVitals.steps, color: "#23A78A", darkColor: "#77DFC4", bars: true }
-];
+// Real values only: the latest measurement of each type, or an empty state.
+const homeVitals = ["bloodPressure", "heartRate", "glucose", "spo2"];
 
 const welcomePhrases = [
   "Seu cuidado em um só lugar",
@@ -52,6 +49,12 @@ export default function HomeScreen({ navigation }) {
   const [welcomePhrase, setWelcomePhrase] = useState(welcomePhrases[0]);
   useFocusEffect(useCallback(() => { setWelcomePhrase(nextWelcomePhrase()); }, []));
   const { user } = useAuth();
+  const [vitals, setVitals] = useState(null);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    api.get("/monitoring?personId=self").then(({ data }) => { if (active) setVitals(data.vitals || {}); }).catch(() => { if (active) setVitals({}); });
+    return () => { active = false; };
+  }, []));
   const firstName = user?.name?.split(" ")[0] || "bem-vindo";
   const date = new Date().toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
   return (
@@ -82,17 +85,18 @@ export default function HomeScreen({ navigation }) {
 
           <View style={styles.sectionRow}>
             <Text style={styles.sectionTitle}>Sinais vitais</Text>
-            <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Monitoring")}><Text style={styles.link}>Ver monitoramento</Text></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Vitals")}><Text style={styles.link}>Ver todos</Text></TouchableOpacity>
           </View>
           <View style={styles.grid}>
-            {metrics.map(metric => {
-              const accent = isDark ? metric.darkColor : metric.color;
+            {homeVitals.map(id => {
+              const type = vitalType(id);
+              const accent = isDark ? type.darkColor : type.color;
+              const value = vitals ? formatVital(recordValue(vitals, type), type) : null;
               return (
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${metric.title}: ${metric.value} ${metric.unit}, demonstração. Abrir monitoramento`} key={metric.title} style={[styles.metric, desktop && { width: "23%" }]} onPress={() => navigation.navigate("Monitoring")}>
-                <View style={styles.metricHeader}><View style={[styles.metricIcon,{backgroundColor:`${accent}18`}]}><MaterialCommunityIcons name={metric.icon} size={20} color={accent} /></View><Text style={styles.metricLabel}>{metric.title}</Text></View>
-                <View style={styles.metricReading}><Text style={styles.metricValue}>{metric.value}</Text></View>
-                <VitalSparkline active={focused} color={accent} bars={metric.bars} pulse={metric.pulse}/>
-                <Text style={styles.metricUnit}>{metric.unit} · demonstração</Text>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={value ? `${type.short}: ${value} ${type.unit}. Abrir histórico` : `${type.short}: sem registro. Registrar`} key={id} style={[styles.metric, desktop && { width: "23%" }]} onPress={() => navigation.navigate("Vitals", value ? { type: id } : { record: id })}>
+                <View style={styles.metricHeader}><View style={[styles.metricIcon,{backgroundColor:`${accent}18`}]}><MaterialCommunityIcons name={type.icon} size={20} color={accent} /></View><Text style={styles.metricLabel}>{type.short}</Text></View>
+                <View style={styles.metricReading}><Text style={[styles.metricValue, !value && { color: colors.textMuted }]}>{vitals == null ? "…" : value || "—"}</Text></View>
+                <Text style={[styles.metricUnit, !value && vitals != null && { color: colors.primary, fontWeight: "700" }]}>{value ? `${type.unit} · última medição` : vitals == null ? type.unit : "Sem registro · toque para registrar"}</Text>
               </TouchableOpacity>
             );})}
           </View>

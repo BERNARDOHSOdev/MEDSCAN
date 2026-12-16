@@ -119,3 +119,8 @@ test('native devices without sharing fall back to the print dialog',async()=>{
   });
   await printSummary('Resumo fictício');assert.equal(printed,'Resumo fictício');
 });
+test('summary lists every vital type with its measurement context', () => {
+  const model = consultationSummary(original, [original], [{ source:'recorded', monitoredPersonId:'self', measuredAt:'2026-12-15T12:00:00Z', systolic:130, diastolic:85, spo2:97, temperature:37.2, weight:70.5, waist:90, context:'fasting' }], 'Pessoa');
+  const body = model.sections[1].entries[0].body;
+  for (const text of ['Pressão arterial: 130/85 mmHg', 'Saturação de oxigênio (SpO₂): 97 %', 'Temperatura: 37,2 °C', 'Peso: 70,5 kg', 'Circunferência abdominal: 90,0 cm', 'Contexto da medição: Em jejum']) assert.ok(body.includes(text), text);
+});

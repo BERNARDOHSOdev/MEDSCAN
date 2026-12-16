@@ -17,10 +17,12 @@ import NotificationsScreen from "../screens/NotificationsScreen";
 import ConsultationSummaryScreen from "../screens/ConsultationSummaryScreen";
 
 import CareScreen from "../screens/CareScreen";
+import VitalsScreen from "../screens/VitalsScreen";
 
 const Stack = createNativeStackNavigator();
 const pageTitles = {
   Care: "Cuidados e agenda",
+  Vitals: "Sinais vitais",
   Medications: "Medicamentos",
   Allergies: "Alergias",
   Vaccination: "Vacinação",
@@ -44,6 +46,7 @@ const linking = {
   config: {
     screens: {
       Care: "cuidados",
+      Vitals: "sinais-vitais",
       Medications: "medicamentos",
       Allergies: "alergias",
       Vaccination: "vacinacao",
@@ -84,6 +87,7 @@ export default function AppNavigator() {
         <Stack.Screen name="Home" component={HomeScreen} />
         <Stack.Screen name="Analyze" component={AnalyzeScreen} />
         <Stack.Screen name="Care" component={CareScreen} />
+        <Stack.Screen name="Vitals" component={VitalsScreen} />
         <Stack.Screen name="Medications" component={CareScreen} />
         <Stack.Screen name="Allergies" component={CareScreen} />
         <Stack.Screen name="Vaccination" component={CareScreen} />

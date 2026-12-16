@@ -10,6 +10,7 @@ import BottomTab from "../components/BottomTab";
 import BrandHero from "../components/BrandHero";
 import { LinearGradient } from "expo-linear-gradient";
 import { RecordArtwork } from "../components/HomeArtwork";
+import { AiConsentPanel } from "../components/AiConsentModal";
 import Button from "../components/Button";
 import Input from "../components/Input";
 import api from "../api/client";
@@ -18,6 +19,7 @@ import { fontFamily } from "../constants/theme";
 
 const options = [
   ["privacy", "shield-lock-outline", "Privacidade", "Controle as prévias do prontuário"],
+  ["ai", "robot-outline", "Uso de IA e dados", "Quem recebe seus relatos e como retirar o consentimento"],
   ["notifications", "bell-outline", "Notificações", "Escolha o que aparece na central"],
   ["preferences", "tune-variant", "Preferências", "Seu prontuário, do seu jeito"],
   ["help", "help-circle-outline", "Ajuda", "Respostas para o dia a dia"]
@@ -127,6 +129,7 @@ export default function ProfileScreen({ navigation, route }) {
         <View style={s.sheetHeader}><Text style={s.sheetTitle}>{titles[modal]}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Fechar" disabled={saving} onPress={() => setModal("")}><Icon name="close" size={24} color={colors.primary} /></TouchableOpacity></View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.sheetBody}>
           {modal === "edit" || modal === "family" ? <><Text style={s.muted}>{modal === "family" ? "Adicione uma pessoa para organizar o acompanhamento dela." : person.email}</Text><Input label="Nome" value={name} onChangeText={setName} placeholder="Nome completo" /><Input label="Idade (opcional)" value={age} onChangeText={setAge} keyboardType="number-pad" placeholder="Idade em anos" /></> : null}
+          {modal === "ai" ? <AiConsentPanel /> : null}
           {modal === "privacy" ? <><SettingSwitch title="Ocultar prévias de saúde" description="Esconde os títulos das análises nas listas do prontuário e da central. Os detalhes continuam acessíveis ao abrir um registro." value={draft.appPreferences?.hideHealthPreviews === true} onValueChange={value => preference("hideHealthPreviews", value)} /><View style={s.tip}><Icon name="information-outline" size={22} color={colors.primary} /><Text style={[s.muted, s.copy]}>Esta opção altera a exibição das listas. Ao terminar de usar um aparelho compartilhado, saia da sua conta.</Text></View></> : null}
           {modal === "notifications" ? <><SettingSwitch title="Atualizações na central" description="Mostra suas análises recentes na página Notificações. Esta opção não ativa notificações push no celular." value={draft.notifications !== false} onValueChange={value => setDraft(current => ({ ...current, notifications: value }))} /><Button title="Salvar e abrir central" variant="soft" loading={saving} onPress={async () => { if (await save()) navigation.navigate("Notifications"); }} /></> : null}
           {modal === "preferences" ? <><ThemePreference />{token && data ? <><SettingSwitch title="Lista compacta" description="Reduz o espaço dos cartões de análises no prontuário." value={draft.appPreferences?.compactHistory === true} onValueChange={value => preference("compactHistory", value)} /><SettingSwitch title="Mais antigos primeiro" description="Altera a ordem das análises no prontuário. Desativado: mais recentes primeiro." value={draft.appPreferences?.oldestFirst === true} onValueChange={value => preference("oldestFirst", value)} /></> : null}</> : null}
