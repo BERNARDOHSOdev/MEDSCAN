@@ -12,3 +12,10 @@ test('nested navigator parameters are also excluded', () => {
   const state = { routes: [{ name: 'Root', state: { routes: [{ name: 'Result', params: { analysis: { symptoms: 'private' } } }] } }] };
   assert.equal(JSON.stringify(publicNavigationState(state)).includes('private'), false);
 });
+test('public pages keep only the link identifier in the URL', () => {
+  const state = { routes: [{ name: 'SharedRecord', params: { token: 'abc', viewerName: 'private' } }, { name: 'EmergencyPublic', params: { id: 'card' } }, { name: 'LabResults', params: { exam: 'ldl', token: 'x' } }] };
+  const sanitized = publicNavigationState(state);
+  assert.deepEqual(sanitized.routes[0].params, { token: 'abc' });
+  assert.deepEqual(sanitized.routes[1].params, { id: 'card' });
+  assert.equal(sanitized.routes[2].params, undefined);
+});

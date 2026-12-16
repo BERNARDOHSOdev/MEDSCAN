@@ -18,11 +18,29 @@ import ConsultationSummaryScreen from "../screens/ConsultationSummaryScreen";
 
 import CareScreen from "../screens/CareScreen";
 import VitalsScreen from "../screens/VitalsScreen";
+import CycleScreen from "../screens/CycleScreen";
+import LabResultsScreen from "../screens/LabResultsScreen";
+import SymptomDiaryScreen from "../screens/SymptomDiaryScreen";
+import DoctorShareScreen from "../screens/DoctorShareScreen";
+import SharedRecordScreen from "../screens/SharedRecordScreen";
+import ConsultationModeScreen from "../screens/ConsultationModeScreen";
+import PrivacyScreen from "../screens/PrivacyScreen";
+import EmergencyCardScreen from "../screens/EmergencyCardScreen";
+import EmergencyPublicScreen from "../screens/EmergencyPublicScreen";
 
 const Stack = createNativeStackNavigator();
 const pageTitles = {
   Care: "Cuidados e agenda",
   Vitals: "Sinais vitais",
+  Cycle: "Ciclo menstrual",
+  LabResults: "Exames ao longo do tempo",
+  SymptomDiary: "Diário de sintomas",
+  DoctorShare: "Compartilhar com médico",
+  SharedRecord: "Prontuário compartilhado",
+  ConsultationMode: "Modo consulta",
+  Privacy: "Privacidade e dados",
+  EmergencyCard: "Cartão de emergência",
+  EmergencyPublic: "Emergência",
   Medications: "Medicamentos",
   Allergies: "Alergias",
   Vaccination: "Vacinação",
@@ -47,6 +65,15 @@ const linking = {
     screens: {
       Care: "cuidados",
       Vitals: "sinais-vitais",
+      Cycle: "ciclo",
+      LabResults: "exames",
+      SymptomDiary: "diario-de-sintomas",
+      DoctorShare: "compartilhar",
+      SharedRecord: "compartilhado/:token",
+      ConsultationMode: "modo-consulta",
+      Privacy: "privacidade",
+      EmergencyCard: "cartao-de-emergencia",
+      EmergencyPublic: "emergencia/:id?",
       Medications: "medicamentos",
       Allergies: "alergias",
       Vaccination: "vacinacao",
@@ -88,6 +115,15 @@ export default function AppNavigator() {
         <Stack.Screen name="Analyze" component={AnalyzeScreen} />
         <Stack.Screen name="Care" component={CareScreen} />
         <Stack.Screen name="Vitals" component={VitalsScreen} />
+        <Stack.Screen name="Cycle" component={CycleScreen} />
+        <Stack.Screen name="LabResults" component={LabResultsScreen} />
+        <Stack.Screen name="SymptomDiary" component={SymptomDiaryScreen} />
+        <Stack.Screen name="DoctorShare" component={DoctorShareScreen} />
+        <Stack.Screen name="SharedRecord" component={SharedRecordScreen} />
+        <Stack.Screen name="ConsultationMode" component={ConsultationModeScreen} />
+        <Stack.Screen name="Privacy" component={PrivacyScreen} />
+        <Stack.Screen name="EmergencyCard" component={EmergencyCardScreen} />
+        <Stack.Screen name="EmergencyPublic" component={EmergencyPublicScreen} />
         <Stack.Screen name="Medications" component={CareScreen} />
         <Stack.Screen name="Allergies" component={CareScreen} />
         <Stack.Screen name="Vaccination" component={CareScreen} />

@@ -112,6 +112,15 @@ export default function HistoryScreen({ navigation, route }) {
       <View style={styles.group}>
         {[ ["medication", "pill", "Medicamentos", "Agenda diária, horários e tomadas"], ["allergy", "shield-alert-outline", "Alergias", "Substâncias e reações registradas"], ["vaccine", "needle", "Vacinação", "Minha carteira, próximas doses e postos"], ["appointment", "calendar-clock", "Consultas marcadas", "Datas, horários e locais"] ].map(([section,icon,title,subtitle]) => <Row key={section} icon={icon} title={title} subtitle={subtitle} onPress={() => navigation.navigate(careRoutes[section], { section, personId, revision: Date.now() })} />)}
       </View>
+      <Text style={styles.section}>ACOMPANHAMENTO</Text>
+      <View style={styles.group}>
+        {[ ["LabResults", "chart-timeline-variant", "Exames ao longo do tempo", "Compare resultados e veja o que mudou"], ["SymptomDiary", "notebook-heart-outline", "Diário de sintomas", "Anote de 0 a 10 e veja se melhorou ou piorou"], ["Cycle", "water-outline", "Ciclo menstrual", "Calendário, média e próxima menstruação"] ].map(([screen, icon, title, subtitle]) => <Row key={screen} icon={icon} title={title} subtitle={subtitle} onPress={() => navigation.navigate(screen, { personId })} />)}
+      </View>
+      <Text style={styles.section}>COM SEU MÉDICO</Text>
+      <View style={styles.group}>
+        <Row icon="stethoscope" title="Modo consulta" subtitle="O que mudou desde a última consulta" onPress={() => navigation.navigate("ConsultationMode", { personId })} />
+        <Row icon="link-variant" title="Compartilhar com médico" subtitle="Link temporário e quem acessou" onPress={() => navigation.navigate("DoctorShare", { personId })} />
+      </View>
       <Text style={styles.section}>HISTÓRICO DE SAÚDE</Text>
       <View style={styles.group}>
         <Row icon="account-heart-outline" title="Informações pessoais" subtitle="Pessoa acompanhada e dados do perfil" expanded={expanded === "personal"} onPress={() => toggle("personal")} />
