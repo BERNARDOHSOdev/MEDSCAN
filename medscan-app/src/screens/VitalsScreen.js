@@ -54,7 +54,7 @@ function TrendChart({ items, type, color }) {
 
 export default function VitalsScreen({ navigation, route }) {
   const { colors, styles, isDark } = useAppTheme(createStyles);
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const personId = route.params?.personId || "self";
   const typeId = route.params?.type;
   const type = typeId ? vitalType(typeId) : null;
@@ -76,10 +76,10 @@ export default function VitalsScreen({ navigation, route }) {
       const people = getMonitoredPeople(profile?.data?.user || user, profile?.data?.profile?.relatives || []);
       const person = people.find(item => item.id === personId);
       setPersonName(personId === "self" ? "" : person?.name || "");
-    }).catch(() => active && setError("Não foi possível carregar as medições. Puxe para atualizar ou tente de novo.")).finally(() => active && setLoading(false));
-    if (route.params?.record && active) { setRecording(vitalType(route.params.record) || null); navigation.setParams({ record: undefined }); }
+    }).catch(failure => active && setError(failure.response?.status === 401 ? "Entre na sua conta para ver e registrar suas medições." : "Não foi possível carregar as medições. Tente de novo.")).finally(() => active && setLoading(false));
+    if (route.params?.record && active) { if (token) setRecording(vitalType(route.params.record) || null); navigation.setParams({ record: undefined }); }
     return () => { active = false; };
-  }, [personId, revision, user, route.params?.record]));
+  }, [personId, revision, user, token, route.params?.record]));
 
   const latestByType = useMemo(() => Object.fromEntries(VITAL_TYPES.map(item => [item.id, vitalHistory(records, item)[0] || null])), [records]);
   const tint = item => isDark ? item.darkColor : item.color;
@@ -92,6 +92,8 @@ export default function VitalsScreen({ navigation, route }) {
     </View>;
   }
 
+  // Saving needs a signed-in account; send the person to login instead of a failing form.
+  const startRecording = item => token ? setRecording(item) : navigation.navigate("Login", { returnToPrevious: true });
   const modal = <VitalRecordModal type={recording} visible={Boolean(recording)} personId={personId} personName={personName} onClose={() => setRecording(null)} onSaved={() => { setRecording(null); setRevision(value => value + 1); }} />;
 
   if (type) {
@@ -140,7 +142,7 @@ export default function VitalsScreen({ navigation, route }) {
         </View>
         <Text style={styles.footnote}>Valores informados por você, sem verificação de aparelho. Não substituem avaliação profissional.</Text>
       </ScrollView>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Registrar ${type.title}`} onPress={() => setRecording(type)} style={styles.fab}><MaterialCommunityIcons name="plus" size={22} color={colors.surface} /><Text style={styles.fabText}>Registrar</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Registrar ${type.title}`} onPress={() => startRecording(type)} style={styles.fab}><MaterialCommunityIcons name="plus" size={22} color={colors.surface} /><Text style={styles.fabText}>Registrar</Text></TouchableOpacity>
       <BottomTab navigation={navigation} active="Monitoring" />
       {modal}
     </SafeAreaView>;
@@ -149,12 +151,12 @@ export default function VitalsScreen({ navigation, route }) {
   return <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
     {header("Sinais vitais", personName || "Acompanhe sua evolução ao longo do tempo", () => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Home"))}
     <ScrollView contentContainerStyle={styles.content}>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {!token ? <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Login", { returnToPrevious: true })} style={styles.login}><MaterialCommunityIcons name="account-lock-outline" size={22} color={colors.primary} /><Text style={styles.loginText}>Entre na sua conta para registrar medições</Text><MaterialCommunityIcons name="chevron-right" size={22} color={colors.primary} /></TouchableOpacity> : error ? <Text style={styles.error}>{error}</Text> : null}
       <View style={styles.list}>
         {VITAL_TYPES.map((item, index) => {
           const latest = latestByType[item.id];
           const color = tint(item);
-          return <TouchableOpacity key={item.id} accessibilityRole="button" onPress={() => latest ? navigation.setParams({ type: item.id }) : setRecording(item)} style={[styles.typeRow, index > 0 && styles.divider]}>
+          return <TouchableOpacity key={item.id} accessibilityRole="button" onPress={() => latest ? navigation.setParams({ type: item.id }) : startRecording(item)} style={[styles.typeRow, index > 0 && styles.divider]}>
             <View style={[styles.iconBubble, { backgroundColor: `${color}22` }]}><MaterialCommunityIcons name={item.icon} size={21} color={color} /></View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={styles.typeTitle}>{item.title}</Text>
@@ -163,14 +165,14 @@ export default function VitalsScreen({ navigation, route }) {
                 <Text style={styles.muted}>{when(latest.time)}</Text>
               </> : <><Text style={styles.muted}>Sem registros</Text><Text style={[styles.cta, { color: colors.primary }]}>Tocar para registrar</Text></>}
             </View>
-            {latest ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Registrar ${item.title}`} onPress={() => setRecording(item)} style={[styles.addSmall, { backgroundColor: `${color}1F` }]}><MaterialCommunityIcons name="plus" size={18} color={color} /></TouchableOpacity> : null}
+            {latest ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Registrar ${item.title}`} onPress={() => startRecording(item)} style={[styles.addSmall, { backgroundColor: `${color}1F` }]}><MaterialCommunityIcons name="plus" size={18} color={color} /></TouchableOpacity> : null}
             <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
           </TouchableOpacity>;
         })}
       </View>
       <Text style={styles.footnote}>Os valores aparecem no resumo para consulta em PDF, junto com o contexto de cada medição.</Text>
     </ScrollView>
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Registrar sinal vital" onPress={() => setPicker(true)} style={styles.fab}><MaterialCommunityIcons name="plus" size={22} color={colors.surface} /><Text style={styles.fabText}>Registrar</Text></TouchableOpacity>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Registrar sinal vital" onPress={() => token ? setPicker(true) : navigation.navigate("Login", { returnToPrevious: true })} style={styles.fab}><MaterialCommunityIcons name="plus" size={22} color={colors.surface} /><Text style={styles.fabText}>Registrar</Text></TouchableOpacity>
     {picker ? <TouchableOpacity activeOpacity={1} onPress={() => setPicker(false)} style={styles.sheetBackdrop}>
       <View style={styles.sheet}>
         <View style={styles.grabber} />
@@ -217,6 +219,8 @@ const createStyles = colors => StyleSheet.create({
   tag: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
   tagText: { fontFamily, fontSize: 11, fontWeight: "700" },
   footnote: { fontFamily, fontSize: 11, color: colors.textMuted, textAlign: "center", lineHeight: 16, paddingHorizontal: 12 },
+  login: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 16, backgroundColor: colors.primaryLight },
+  loginText: { flex: 1, fontFamily, fontSize: 14, fontWeight: "700", color: colors.primary },
   error: { fontFamily, fontSize: 13, color: colors.danger },
   fab: { position: "absolute", right: 18, bottom: 96, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.primary, borderRadius: 28, paddingHorizontal: 18, paddingVertical: 14, shadowColor: "#075E52", shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
   fabText: { fontFamily, fontSize: 15, fontWeight: "700", color: colors.surface },
