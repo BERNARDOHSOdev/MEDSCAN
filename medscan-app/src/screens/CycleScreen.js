@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -7,11 +7,11 @@ import { fontFamily } from "../constants/theme";
 import api from "../api/client";
 import { Card, Chips, Empty, ErrorText, Field, Footnote, Loading, PrimaryButton, Screen, SectionLabel, Sheet } from "../components/HealthUi";
 import { CYCLE_SYMPTOMS, FLOWS, dayMarks } from "../utils/cycleCalendar";
-import { MONTH_NAMES, brDate, daysBetween, isoDay, longDay, monthGrid, parseBrDate, shortDay } from "../utils/healthDates";
+import { brDate, daysBetween, isoDay, longDay, parseBrDate, shortDay } from "../utils/healthDates";
+import { CalendarHero, MonthCalendar } from "../components/MonthCalendar";
 import usePersonName from "../utils/usePersonName";
 
 const PINK = "#C0607A", PINK_DARK = "#EBA0B8";
-const WEEK = ["D", "S", "T", "Q", "Q", "S", "S"];
 
 export default function CycleScreen({ navigation, route }) {
   const { colors, styles, isDark } = useAppTheme(createStyles);
@@ -40,7 +40,6 @@ export default function CycleScreen({ navigation, route }) {
 
   const summary = data.summary;
   const marks = useMemo(() => dayMarks(data.records, summary, today), [data, today]);
-  const grid = useMemo(() => monthGrid(month.year, month.month), [month]);
 
   function open(record, startDay) {
     setFormError("");
@@ -65,30 +64,28 @@ export default function CycleScreen({ navigation, route }) {
     catch (_) { setFormError("Não foi possível apagar. Tente de novo."); }
     finally { setSaving(false); }
   }
+  // The "+" button in the tab bar opens the form straight away.
+  useEffect(() => {
+    if (!route.params?.newRecord) return;
+    open(null);
+    navigation.setParams({ newRecord: undefined });
+  }, [route.params?.newRecord]);
   function shift(amount) { setMonth(current => { const date = new Date(current.year, current.month + amount, 1); return { year: date.getFullYear(), month: date.getMonth() }; }); }
 
   const late = summary?.daysUntilNext != null && summary.daysUntilNext < 0;
   const stat = (value, unit, labelText) => <View style={styles.stat}><Text style={styles.statValue}>{value ?? "–"}<Text style={styles.statUnit}>{value != null ? ` ${value === 1 ? unit.replace(/s$/, "") : unit}` : ""}</Text></Text><Text style={styles.statLabel}>{labelText}</Text></View>;
 
-  return <Screen navigation={navigation} title="Ciclo menstrual" subtitle={personName} fab={{ label: "Registrar menstruação", onPress: () => open(null) }}>
+  return <Screen navigation={navigation} title="Ciclo menstrual" subtitle={personName}>
     {loading && !data.records.length ? <Loading /> : null}
     <ErrorText>{error}</ErrorText>
     {!loading && !data.records.length && !error ? <Card><Empty icon="water-outline" title="Acompanhe seu ciclo" text="Registre o primeiro dia de cada menstruação. Com dois registros, o MEDSCAN estima o próximo ciclo e mostra como ele varia." action={<PrimaryButton title="Registrar menstruação" icon="plus" onPress={() => open(null)} color={pink} />} /></Card> : null}
 
-    {summary?.lastStart ? <View style={[styles.hero, { backgroundColor: `${pink}14`, borderColor: `${pink}33` }]}>
-      <View style={[styles.ring, { borderColor: pink }]}><Text style={[styles.ringSmall, { color: pink }]}>DIA</Text><Text style={[styles.ringValue, { color: pink }]}>{summary.cycleDay}</Text><Text style={styles.ringCaption}>do ciclo</Text></View>
-      <View style={{ flex: 1, gap: 6 }}>
-        {summary.nextStart ? <>
-          <Text style={styles.heroLabel}>{late ? "Menstruação prevista para" : "Próxima menstruação"}</Text>
-          <Text style={styles.heroTitle}>{late ? `${longDay(summary.nextStart)}` : summary.daysUntilNext === 0 ? "Hoje" : summary.daysUntilNext === 1 ? "Amanhã" : `Em ${summary.daysUntilNext} dias`}</Text>
-          <Text style={styles.muted}>{late ? `Atraso de ${-summary.daysUntilNext} ${summary.daysUntilNext === -1 ? "dia" : "dias"} em relação à média.` : `Por volta de ${longDay(summary.nextStart)}`}</Text>
-        </> : <>
-          <Text style={styles.heroLabel}>Última menstruação</Text>
-          <Text style={styles.heroTitle}>{longDay(summary.lastStart)}</Text>
-          <Text style={styles.muted}>Registre mais um ciclo para ver a previsão.</Text>
-        </>}
-      </View>
-    </View> : null}
+    {summary?.lastStart ? <CalendarHero color={pink} ringTop="DIA" ringValue={summary.cycleDay} ringCaption="do ciclo"
+      label={summary.nextStart ? (late ? "Menstruação prevista para" : "Próxima menstruação") : "Última menstruação"}
+      title={summary.nextStart ? (late ? longDay(summary.nextStart) : summary.daysUntilNext === 0 ? "Hoje" : summary.daysUntilNext === 1 ? "Amanhã" : `Em ${summary.daysUntilNext} dias`) : longDay(summary.lastStart)}
+      text={summary.nextStart ? (late ? `Atraso de ${-summary.daysUntilNext} ${summary.daysUntilNext === -1 ? "dia" : "dias"} em relação à média.` : `Por volta de ${longDay(summary.nextStart)}`) : "Registre mais um ciclo para ver a previsão."} /> : null}
+
+    {data.records.length ? <PrimaryButton title="Registrar menstruação" icon="plus" onPress={() => open(null)} color={pink} /> : null}
 
     {summary?.lastStart ? <Card style={styles.stats} padded={false}>
       {stat(summary.averageCycle, "dias", "Ciclo médio")}
@@ -98,28 +95,10 @@ export default function CycleScreen({ navigation, route }) {
       {stat(summary.variation, "dias", "Variação")}
     </Card> : null}
 
-    {data.records.length ? <Card>
-      <View style={styles.monthHead}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mês anterior" onPress={() => shift(-1)} style={styles.monthButton}><MaterialCommunityIcons name="chevron-left" size={22} color={colors.text} /></TouchableOpacity>
-        <Text style={styles.monthTitle}>{MONTH_NAMES[month.month]} {month.year}</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Próximo mês" onPress={() => shift(1)} style={styles.monthButton}><MaterialCommunityIcons name="chevron-right" size={22} color={colors.text} /></TouchableOpacity>
-      </View>
-      <View style={styles.week}>{WEEK.map((day, index) => <Text key={index} style={styles.weekDay}>{day}</Text>)}</View>
-      <View style={styles.grid}>{grid.map(cell => {
-        const mark = marks[cell.day];
-        const isToday = cell.day === today;
-        return <TouchableOpacity key={cell.day} accessibilityRole="button" accessibilityLabel={`${shortDay(cell.day)}${mark === "period" ? ", menstruação" : mark === "predicted" ? ", previsão de menstruação" : mark === "fertile" ? ", janela fértil estimada" : ""}`} onPress={() => cell.day <= today ? open(data.records.find(record => record.startDate <= cell.day && (record.endDate || record.startDate) >= cell.day), cell.day) : null} style={styles.cell}>
-          <View style={[styles.dayDot, mark === "period" && { backgroundColor: pink }, mark === "predicted" && { borderWidth: 1.5, borderColor: pink, borderStyle: "dashed" }, mark === "fertile" && { backgroundColor: `${colors.purple}22` }, isToday && !mark && { borderWidth: 1.5, borderColor: colors.primary }]}>
-            <Text style={[styles.dayText, !cell.inMonth && { opacity: 0.35 }, mark === "period" && { color: "#FFFFFF", fontWeight: "800" }, mark === "fertile" && { color: colors.purple, fontWeight: "700" }, isToday && { fontWeight: "800" }]}>{cell.date}</Text>
-          </View>
-        </TouchableOpacity>;
-      })}</View>
-      <View style={styles.legend}>
-        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: pink }]} /><Text style={styles.legendText}>Menstruação</Text></View>
-        <View style={styles.legendItem}><View style={[styles.legendDot, { borderWidth: 1.5, borderColor: pink, borderStyle: "dashed" }]} /><Text style={styles.legendText}>Previsão</Text></View>
-        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: `${colors.purple}33` }]} /><Text style={styles.legendText}>Janela fértil estimada</Text></View>
-      </View>
-    </Card> : null}
+    {data.records.length ? <MonthCalendar color={pink} overline="SEU CICLO" month={month} onShift={shift} onToday={() => { const now = new Date(); setMonth({ year: now.getFullYear(), month: now.getMonth() }); }}
+      onSelect={day => day <= today ? open(data.records.find(record => record.startDate <= day && (record.endDate || record.startDate) >= day), day) : null}
+      marks={day => ({ period: { fill: true, label: "menstruação" }, predicted: { dashed: true, label: "previsão de menstruação" }, fertile: { tint: colors.purple, label: "janela fértil estimada" } })[marks[day]] || null}
+      legend={[{ kind: "fill", label: "Menstruação" }, { kind: "dashed", label: "Previsão" }, { kind: "tint", color: colors.purple, label: "Janela fértil estimada" }]} /> : null}
 
     {data.records.length ? <SectionLabel>HISTÓRICO</SectionLabel> : null}
     {data.records.length ? <Card padded={false}>{data.records.map((record, index) => {
@@ -157,13 +136,6 @@ export default function CycleScreen({ navigation, route }) {
 }
 
 const createStyles = colors => StyleSheet.create({
-  hero: { flexDirection: "row", alignItems: "center", gap: 18, padding: 18, borderRadius: 24, borderWidth: 1 },
-  ring: { width: 104, height: 104, borderRadius: 52, borderWidth: 6, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
-  ringSmall: { fontFamily, fontSize: 11, fontWeight: "800", letterSpacing: 1.2 },
-  ringValue: { fontFamily, fontSize: 36, fontWeight: "800", lineHeight: 40 },
-  ringCaption: { fontFamily, fontSize: 11, color: colors.textMuted },
-  heroLabel: { fontFamily, fontSize: 12, fontWeight: "700", color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.8 },
-  heroTitle: { fontFamily, fontSize: 24, fontWeight: "800", color: colors.text },
   muted: { fontFamily, fontSize: 13, color: colors.textMuted, lineHeight: 19, fontWeight: "400" },
   stats: { flexDirection: "row", alignItems: "center", paddingVertical: 14 },
   stat: { flex: 1, alignItems: "center", gap: 3 },
@@ -171,19 +143,6 @@ const createStyles = colors => StyleSheet.create({
   statUnit: { fontSize: 12, fontWeight: "600", color: colors.textMuted },
   statLabel: { fontFamily, fontSize: 12, color: colors.textMuted },
   statDivider: { width: 1, alignSelf: "stretch", backgroundColor: colors.border },
-  monthHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
-  monthButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
-  monthTitle: { fontFamily, fontSize: 16, fontWeight: "700", color: colors.text },
-  week: { flexDirection: "row" },
-  weekDay: { flex: 1, textAlign: "center", fontFamily, fontSize: 12, fontWeight: "700", color: colors.textMuted, paddingVertical: 6 },
-  grid: { flexDirection: "row", flexWrap: "wrap" },
-  cell: { width: `${100 / 7}%`, alignItems: "center", paddingVertical: 3 },
-  dayDot: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
-  dayText: { fontFamily, fontSize: 14, color: colors.text },
-  legend: { flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 12, justifyContent: "center" },
-  legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
-  legendDot: { width: 12, height: 12, borderRadius: 6 },
-  legendText: { fontFamily, fontSize: 12, color: colors.textMuted },
   historyRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
   historyIcon: { width: 40, height: 40, borderRadius: 13, alignItems: "center", justifyContent: "center" },
   divider: { borderTopWidth: 1, borderColor: colors.border },

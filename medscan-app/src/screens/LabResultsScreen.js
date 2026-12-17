@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState, useEffect } from "react";
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -73,6 +73,12 @@ export default function LabResultsScreen({ navigation, route }) {
   const suggestions = useMemo(() => form && !form.id ? suggestExams(form.name, groups.map(item => ({ name: item.name, unit: item.unit }))) : [], [form?.name, groups]);
 
   function openNew(preset) { setFormError(""); setSavedCount(0); setForm({ ...emptyForm(), ...(preset ? { name: preset.name, unit: preset.unit || "", min: preset.referenceMin != null ? String(preset.referenceMin).replace(".", ",") : "", max: preset.referenceMax != null ? String(preset.referenceMax).replace(".", ",") : "" } : {}) }); }
+  // The "+" button in the tab bar opens the form straight away.
+  useEffect(() => {
+    if (!route.params?.newRecord) return;
+    openNew();
+    navigation.setParams({ newRecord: undefined });
+  }, [route.params?.newRecord]);
   function openEdit(record) { setFormError(""); setSavedCount(0); setForm({ id: record._id, name: record.name, value: String(record.value).replace(".", ","), unit: record.unit || "", min: record.referenceMin != null ? String(record.referenceMin).replace(".", ",") : "", max: record.referenceMax != null ? String(record.referenceMax).replace(".", ",") : "", date: brDate(record.date), lab: record.lab || "", notes: record.notes || "" }); }
   async function save(another) {
     let date;

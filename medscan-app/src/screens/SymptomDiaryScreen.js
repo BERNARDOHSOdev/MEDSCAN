@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState, useEffect } from "react";
 import { Linking, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -55,6 +55,12 @@ export default function SymptomDiaryScreen({ navigation, route }) {
   const names = useMemo(() => [...new Set([...trends.map(item => item.symptom), ...COMMON])].slice(0, 14), [trends]);
 
   function openNew(symptom = "") { const now = new Date(); setFormError(""); setForm({ symptom, intensity: null, feeling: "", notes: "", date: `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`, time: `${pad(now.getHours())}:${pad(now.getMinutes())}` }); }
+  // The "+" button in the tab bar opens the form straight away.
+  useEffect(() => {
+    if (!route.params?.newRecord) return;
+    openNew();
+    navigation.setParams({ newRecord: undefined });
+  }, [route.params?.newRecord]);
   function openEdit(record) { const at = new Date(record.recordedAt); setFormError(""); setForm({ id: record._id, symptom: record.symptom, intensity: record.intensity, feeling: record.feeling || "", notes: record.notes || "", date: `${pad(at.getDate())}/${pad(at.getMonth() + 1)}/${at.getFullYear()}`, time: `${pad(at.getHours())}:${pad(at.getMinutes())}` }); }
   async function save() {
     if (!form.symptom.trim()) { setFormError("Diga qual sintoma você está registrando."); return; }
