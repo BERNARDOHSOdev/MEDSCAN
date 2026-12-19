@@ -59,8 +59,8 @@ const tabs = [
 
 // Same greens as the Início cards.
 const PILL = {
-  light: { deepA: "#0A2722", deepB: "#13493F", accent: "#0F7A66", accentSoft: "#DDF1EA", glass: "rgba(255,255,255,0.78)" },
-  dark: { deepA: "#0B2621", deepB: "#124A3F", accent: "#6FD8BC", accentSoft: "#14332C", glass: "rgba(18,28,26,0.78)" }
+  light: { deepA: "#0A2722", deepB: "#13493F", accent: "#0F7A66", accentSoft: "#DDF1EA", glass: "rgba(255,255,255,0.78)", edge: null },
+  dark: { deepA: "#0B2621", deepB: "#124A3F", accent: "#6FD8BC", accentSoft: "#14332C", glass: "rgba(16,26,29,0.86)", edge: "rgba(255,255,255,0.06)" }
 };
 
 export default function BottomTab({ navigation, active = "Home" }) {
@@ -84,7 +84,7 @@ export default function BottomTab({ navigation, active = "Home" }) {
   // the dark green pill with its name.
   const items = [...tabs.slice(0, 2), { add: true }, ...tabs.slice(2)];
   return (
-    <View style={[styles.shell, { bottom: Math.max(insets.bottom, 14), backgroundColor: pill.glass }, Platform.OS === "web" && { backdropFilter: "saturate(1.6) blur(22px)", WebkitBackdropFilter: "saturate(1.6) blur(22px)" }]}>
+    <View style={[styles.shell, { bottom: Math.max(insets.bottom, 14), backgroundColor: pill.glass }, pill.edge && { borderColor: pill.edge, shadowColor: "#000000", shadowOpacity: 0.45 }, Platform.OS === "web" && { backdropFilter: "saturate(1.6) blur(22px)", WebkitBackdropFilter: "saturate(1.6) blur(22px)" }]}>
       <TabPill items={items} active={active} pill={pill} colors={colors} styles={styles} navigation={navigation} onAdd={() => setAdding(true)} />
       {quickAdd}
     </View>
