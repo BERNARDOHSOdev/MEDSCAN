@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useState } from 'react';
 import { useIsFocused } from '@react-navigation/native';
 import { AccessibilityInfo, AppState, Platform, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Stop, Path, Rect, G, Circle } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, RadialGradient, Stop, Path, Rect, G, Circle } from 'react-native-svg';
 
 // Local decorative animation; never changes measurements or generates health events.
 function useDemoMotion(active, duration = 4800) {
@@ -93,8 +93,9 @@ export function CapsuleArtwork({ active = true, size = 1 }) {
         <LinearGradient id={`${id}a`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#FFFFFF"/><Stop offset=".55" stopColor="#E4ECE9"/><Stop offset="1" stopColor="#B9C9C3"/></LinearGradient>
         <LinearGradient id={`${id}b`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#7FE3C6"/><Stop offset=".5" stopColor="#1EA584"/><Stop offset="1" stopColor="#0C5E4E"/></LinearGradient>
         <LinearGradient id={`${id}t`} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#FFFFFF"/><Stop offset=".7" stopColor="#DCE7E3"/><Stop offset="1" stopColor="#A9BDB6"/></LinearGradient>
+        <RadialGradient id={`${id}g`} cx="50%" cy="50%" r="50%"><Stop offset="0" stopColor="#5FE0BE" stopOpacity=".35"/><Stop offset="1" stopColor="#5FE0BE" stopOpacity="0"/></RadialGradient>
       </Defs>
-      <Circle cx="110" cy="80" r="78" fill="#5FE0BE" opacity=".10"/>
+      <Circle cx="110" cy="80" r="80" fill={`url(#${id}g)`}/>
       <G transform={`translate(0 ${lift}) rotate(${-32 + tilt} 110 70)`}>
         <Rect x="44" y="48" width="132" height="46" rx="23" fill={`url(#${id}b)`}/>
         <Path d="M67 48 h43 v46 h-43 a23 23 0 0 1 0 -46z" fill={`url(#${id}a)`}/>
