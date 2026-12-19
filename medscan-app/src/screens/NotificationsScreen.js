@@ -5,11 +5,11 @@ import { useFocusEffect } from "@react-navigation/native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAppTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
-import { useDesktop, desktopPage, desktopContent } from "../utils/responsive";
+import { useDesktop, desktopPage } from "../utils/responsive";
 import { fontFamily } from "../constants/theme";
 import api from "../api/client";
 import BottomTab from "../components/BottomTab";
-import Button from "../components/Button";
+import { CircleButton, PALETTE, PageHeader, RoundIcon, softShadow } from "../components/IosKit";
 
 function dateGroup(value) {
   const date = new Date(value);
@@ -22,7 +22,7 @@ function dateGroup(value) {
 }
 
 export default function NotificationsScreen({ navigation }) {
-  const { colors, styles } = useAppTheme(createStyles), desktop = useDesktop(), { token } = useAuth();
+  const { colors, styles, isDark } = useAppTheme(createStyles), pal = isDark ? PALETTE.dark : PALETTE.light, desktop = useDesktop(), { token } = useAuth();
   const [items,setItems] = useState([]), [state,setState] = useState("loading");
   const [revision,setRevision] = useState(0), [filter,setFilter] = useState("all");
   useFocusEffect(useCallback(() => {
@@ -69,33 +69,36 @@ export default function NotificationsScreen({ navigation }) {
     filtered: ["Nenhuma atualização nesta semana", "Selecione Todas para consultar os registros anteriores.", "calendar-check-outline"]
   };
   const empty = messages[state === "ready" && !groups.length ? "filtered" : state];
-  return <SafeAreaView style={[styles.safe,desktop && desktopPage]}>
-    <ScrollView contentContainerStyle={[styles.content,desktop && desktopContent]} showsVerticalScrollIndicator={false}>
+  const hour = value => Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}) : "";
+  return <SafeAreaView style={[styles.safe,desktop && desktopPage]} edges={["top","left","right"]}>
+    <ScrollView contentContainerStyle={[styles.content,desktop && styles.contentDesktop]} showsVerticalScrollIndicator={false}>
       <View style={styles.topbar}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Voltar" onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Home")} style={styles.iconButton}><MaterialCommunityIcons name="arrow-left" size={22} color={colors.text}/></TouchableOpacity>
+        <CircleButton icon="arrow-left" label="Voltar" onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Home")} colors={colors} />
         <View style={styles.topActions}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Atualizar notificações" disabled={state === "loading" || !token} onPress={() => setRevision(value=>value+1)} style={styles.iconButton}><MaterialCommunityIcons name="refresh" size={21} color={colors.primary}/></TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Configurar notificações no perfil" onPress={() => navigation.navigate("Profile")} style={styles.iconButton}><MaterialCommunityIcons name="cog-outline" size={21} color={colors.primary}/></TouchableOpacity>
+          <CircleButton label="Atualizar notificações" onPress={() => token && state !== "loading" && setRevision(value=>value+1)} colors={colors}>{state === "loading" && token ? <ActivityIndicator size="small" color={colors.primary}/> : <MaterialCommunityIcons name="refresh" size={21} color={colors.text}/>}</CircleButton>
+          <CircleButton icon="cog-outline" label="Configurar notificações no perfil" onPress={() => navigation.navigate("Profile")} colors={colors} />
         </View>
       </View>
-      <View style={styles.headingRow}>
-        <View style={{flex:1,gap:9}}><Text style={styles.eyebrow}>SEU CUIDADO EM DIA</Text><Text accessibilityRole="header" style={styles.pageTitle}>Notificações</Text><Text style={styles.subtitle}>As novidades do seu cuidado, sem perder nada de vista.</Text></View>
-        <View style={styles.bell}><MaterialCommunityIcons name="bell-outline" size={30} color={colors.primary}/></View>
-      </View>
+      <PageHeader eyebrow="Seu cuidado em dia" title="Notificações" colors={colors} desktop={desktop} />
       <View style={styles.toolbar}>
-        <View style={styles.filters}>{[["all","Todas"],["week","Últimos 7 dias"]].map(([key,label]) => <TouchableOpacity key={key} accessibilityRole="button" accessibilityState={{selected:filter===key}} onPress={() => setFilter(key)} style={[styles.filter,filter===key && styles.filterActive]}><Text style={[styles.filterLabel,filter===key && styles.filterLabelActive]}>{label}</Text></TouchableOpacity>)}</View>
+        <View style={styles.segment} accessibilityRole="radiogroup">{[["all","Todas"],["week","Últimos 7 dias"]].map(([key,label]) => <TouchableOpacity key={key} accessibilityRole="radio" accessibilityState={{selected:filter===key}} onPress={() => setFilter(key)} style={[styles.segmentItem,filter===key && styles.segmentOn]}><Text style={[styles.segmentText,filter===key && styles.segmentTextOn]}>{label}</Text></TouchableOpacity>)}</View>
         <Text style={styles.count}>{visibleCount} {visibleCount===1?"atualização":"atualizações"}</Text>
       </View>
-      {state === "loading" ? <View style={styles.empty}><ActivityIndicator color={colors.primary}/><Text style={styles.subtitle}>Buscando suas atualizações…</Text></View> : empty ? <View style={styles.empty}>
-        <View style={styles.emptyIcon}><MaterialCommunityIcons name={empty[2]} size={36} color={colors.primary}/></View><Text style={styles.emptyTitle}>{empty[0]}</Text><Text style={styles.emptyCopy}>{empty[1]}</Text>
-        {state === "guest" ? <Button title="Entrar na conta" onPress={() => navigation.navigate("Login",{returnToPrevious:true})}/> : state === "error" ? <Button title="Tentar novamente" onPress={() => setRevision(value=>value+1)}/> : state === "disabled" ? <Button title="Abrir configurações" onPress={() => navigation.navigate("Profile")}/> : null}
+      {state === "loading" ? <View style={[styles.card,styles.empty]}><ActivityIndicator color={colors.primary}/><Text style={styles.emptyCopy}>Buscando suas atualizações…</Text></View> : empty ? <View style={[styles.card,styles.empty]}>
+        <RoundIcon name={empty[2]} color={colors.primary} size={72} iconSize={32} />
+        <Text style={styles.emptyTitle}>{empty[0]}</Text><Text style={styles.emptyCopy}>{empty[1]}</Text>
+        {state === "guest" ? <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Login",{returnToPrevious:true})} style={[styles.pillDark,{backgroundColor:pal.deepA}]}><Text style={styles.pillDarkText}>Entrar na conta</Text></TouchableOpacity> : state === "error" ? <TouchableOpacity accessibilityRole="button" onPress={() => setRevision(value=>value+1)} style={[styles.pillDark,{backgroundColor:pal.deepA}]}><Text style={styles.pillDarkText}>Tentar novamente</Text></TouchableOpacity> : state === "disabled" ? <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Profile")} style={[styles.pillDark,{backgroundColor:pal.deepA}]}><Text style={styles.pillDarkText}>Abrir configurações</Text></TouchableOpacity> : null}
       </View> : groups.map(group => <View key={group.label} style={styles.group}>
         <Text style={styles.groupLabel}>{group.label}</Text>
-        <View style={styles.groupCard}>{group.items.map((item,index) => <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityLabel={`Abrir ${item.title}: ${item.description}`} onPress={() => navigation.navigate("Result",{analysis:item.analysis})} activeOpacity={0.75} style={[styles.item,index>0 && styles.itemBorder]}>
-          <View style={styles.itemIcon}><MaterialCommunityIcons name={item.analysis.type==="symptoms"?"text-box-check-outline":"file-check-outline"} size={22} color={colors.primary}/></View>
-          <View style={styles.itemCopy}><View style={styles.itemHeading}><Text style={styles.itemTitle}>{item.title}</Text><Text style={styles.time}>{Number.isFinite(Date.parse(item.createdAt))?new Date(item.createdAt).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):""}</Text></View><Text style={styles.description} numberOfLines={2}>{item.description}</Text><Text style={styles.resultLink}>Ver resultado</Text></View>
-          <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted}/>
-        </TouchableOpacity>)}</View>
+        <View style={styles.list}>{group.items.map((item,index) => { const symptoms = item.analysis.type==="symptoms"; return <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityLabel={`Abrir ${item.title}: ${item.description}`} onPress={() => navigation.navigate("Result",{analysis:item.analysis})} activeOpacity={0.75} style={styles.item}>
+          {index>0 ? <View style={styles.divider}/> : null}
+          <RoundIcon name={symptoms?"text-box-check-outline":"file-check-outline"} color={symptoms?colors.primary:colors.info} size={42} iconSize={20} />
+          <View style={styles.itemCopy}>
+            <View style={styles.itemHeading}><Text style={styles.itemTitle} numberOfLines={1}>{item.title}</Text><Text style={styles.time}>{hour(item.createdAt)}</Text></View>
+            <Text style={styles.description} numberOfLines={2}>{item.description}</Text>
+          </View>
+          <MaterialCommunityIcons name="chevron-right" size={18} color={colors.textMuted}/>
+        </TouchableOpacity>; })}</View>
       </View>)}
       <View style={styles.footer}><MaterialCommunityIcons name="information-outline" size={16} color={colors.textMuted}/><Text style={styles.footerText}>Até 20 análises recentes. Gerencie suas preferências no ícone de configurações.</Text></View>
     </ScrollView>
@@ -103,14 +106,27 @@ export default function NotificationsScreen({ navigation }) {
   </SafeAreaView>;
 }
 const createStyles = colors => StyleSheet.create({
-  safe:{flex:1,backgroundColor:colors.background},content:{padding:22,paddingBottom:130,gap:26,width:"100%",maxWidth:820,alignSelf:"center"},
-  topbar:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},topActions:{flexDirection:"row",gap:8},iconButton:{width:44,height:44,borderRadius:14,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,alignItems:"center",justifyContent:"center"},
-  headingRow:{flexDirection:"row",gap:16,alignItems:"center"},eyebrow:{fontFamily,fontSize:9,letterSpacing:1.8,fontWeight:"700",color:colors.primary},pageTitle:{fontFamily,fontSize:32,lineHeight:39,fontWeight:"700",letterSpacing:-1,color:colors.text},subtitle:{fontFamily,fontSize:13,lineHeight:21,color:colors.textMuted},
-  bell:{width:58,height:58,borderRadius:20,backgroundColor:colors.primaryLight,alignItems:"center",justifyContent:"center"},toolbar:{flexDirection:"row",flexWrap:"wrap",gap:14,alignItems:"center",justifyContent:"space-between"},filters:{flexDirection:"row",gap:5,padding:4,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:14},
-  filter:{paddingHorizontal:14,paddingVertical:10,borderRadius:10},filterActive:{backgroundColor:colors.primaryLight},filterLabel:{fontFamily,fontSize:12,color:colors.textMuted},filterLabelActive:{color:colors.primary,fontWeight:"700"},count:{fontFamily,fontSize:11,color:colors.textMuted},
-  group:{gap:12},groupLabel:{fontFamily,fontSize:12,fontWeight:"700",color:colors.textMuted},groupCard:{backgroundColor:colors.surface,borderRadius:20,overflow:"hidden"},
-  item:{padding:18,flexDirection:"row",alignItems:"center",gap:12},itemBorder:{borderTopWidth:1,borderTopColor:colors.border},itemIcon:{width:42,height:42,borderRadius:13,backgroundColor:colors.primaryLight,alignItems:"center",justifyContent:"center"},
-  itemCopy:{flex:1,minWidth:0,gap:6},itemHeading:{flexDirection:"row",flexWrap:"wrap",gap:6,justifyContent:"space-between",alignItems:"center"},itemTitle:{fontFamily,fontSize:14,lineHeight:20,fontWeight:"700",color:colors.text},time:{fontFamily,fontSize:10,color:colors.textMuted},description:{fontFamily,fontSize:12,lineHeight:20,color:colors.textMuted},resultLink:{fontFamily,fontSize:11,color:colors.primary,fontWeight:"600",marginTop:2},
-  empty:{padding:28,alignItems:"center",gap:16,backgroundColor:colors.surface,borderRadius:22},emptyIcon:{width:76,height:76,borderRadius:26,backgroundColor:colors.primaryLight,alignItems:"center",justifyContent:"center"},emptyTitle:{fontFamily,fontSize:19,lineHeight:26,fontWeight:"700",color:colors.text,textAlign:"center"},emptyCopy:{fontFamily,fontSize:13,lineHeight:22,color:colors.textMuted,textAlign:"center",maxWidth:360},
-  footer:{flexDirection:"row",gap:8,alignItems:"flex-start"},footerText:{fontFamily,fontSize:11,lineHeight:18,color:colors.textMuted,flex:1}
+  safe:{flex:1,backgroundColor:colors.background},
+  content:{width:"100%",maxWidth:520,alignSelf:"center",paddingHorizontal:18,paddingTop:10,paddingBottom:124,gap:14},
+  contentDesktop:{maxWidth:780,paddingTop:34,paddingHorizontal:32,paddingBottom:48},
+  topbar:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginTop:4},topActions:{flexDirection:"row",gap:8},
+  toolbar:{flexDirection:"row",flexWrap:"wrap",gap:12,alignItems:"center",justifyContent:"space-between",marginTop:2},
+  segment:{flexDirection:"row",backgroundColor:colors.surface,borderRadius:12,padding:3,...softShadow},
+  segmentItem:{paddingVertical:8,paddingHorizontal:14,borderRadius:9},
+  segmentOn:{backgroundColor:colors.primaryLight},
+  segmentText:{fontFamily,fontSize:13,fontWeight:"600",color:colors.textMuted},segmentTextOn:{color:colors.primary},
+  count:{fontFamily,fontSize:12.5,color:colors.textMuted,marginRight:4},
+  group:{gap:8},groupLabel:{fontFamily,fontSize:12.5,fontWeight:"600",letterSpacing:0.6,textTransform:"uppercase",color:colors.textMuted,marginTop:6,marginHorizontal:6},
+  list:{backgroundColor:colors.surface,borderRadius:22,overflow:"hidden",...softShadow},
+  item:{flexDirection:"row",alignItems:"center",gap:12,paddingVertical:12,paddingHorizontal:14,minHeight:70},
+  divider:{position:"absolute",top:0,left:70,right:0,height:1,backgroundColor:colors.border},
+  itemCopy:{flex:1,minWidth:0,gap:2},itemHeading:{flexDirection:"row",gap:8,justifyContent:"space-between",alignItems:"center"},
+  itemTitle:{fontFamily,fontSize:14.5,fontWeight:"600",color:colors.text,flexShrink:1},time:{fontFamily,fontSize:12,color:colors.textMuted},
+  description:{fontFamily,fontSize:12.5,lineHeight:17,color:colors.textMuted},
+  card:{backgroundColor:colors.surface,borderRadius:26,padding:16,...softShadow},
+  empty:{paddingVertical:28,paddingHorizontal:22,alignItems:"center",gap:12},
+  emptyTitle:{fontFamily,fontSize:19,fontWeight:"600",letterSpacing:-0.3,color:colors.text,textAlign:"center",marginTop:4},
+  emptyCopy:{fontFamily,fontSize:13.5,lineHeight:20,color:colors.textMuted,textAlign:"center",maxWidth:360},
+  pillDark:{height:42,paddingHorizontal:18,borderRadius:999,alignItems:"center",justifyContent:"center",marginTop:6},pillDarkText:{fontFamily,fontSize:14,fontWeight:"600",color:"#FFFFFF"},
+  footer:{flexDirection:"row",gap:8,alignItems:"flex-start",marginHorizontal:6,marginTop:4},footerText:{fontFamily,fontSize:12,lineHeight:17,color:colors.textMuted,flex:1}
 });
