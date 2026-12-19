@@ -20,7 +20,7 @@ import BottomTab from "../components/BottomTab";
 import MeasurementChart from "../components/MeasurementChart";
 
 import VaccinationOverview from "../components/VaccinationOverview";
-import CareSchedule from "../components/CareSchedule";
+import CareSchedule, { NextAppointmentHero } from "../components/CareSchedule";
 import { matchesRecord } from "../utils/recordSearch";
 import AppointmentNotes from "../components/AppointmentNotes";
 
@@ -51,6 +51,13 @@ export default function CareScreen({ navigation, route }) {
   },[records,loading,scope,personId,route.params?.revision,route.params?.openRecordId]);
   const listed=records.filter(record=>record.kind===section && Boolean(record.archived)===showArchived && matchesRecord(record,search)).sort((a,b)=>String(b.date || b.createdAt || "").localeCompare(String(a.date || a.createdAt || "")));
   const events=useMemo(()=>careTimeline(analyses,measurements,records,doses),[analyses,measurements,records,doses]).filter(event=>(filter==="all" || event.kind===filter) && matchesRecord({...event,...(event.analysis || event.record || {}),name:event.title,notes:[event.record?.notes,event.detail].filter(Boolean).join(" ")},search));
+  // The "+" button in the tab bar sends newRecord to open an empty form right away.
+  const pendingNew = useRef(null);
+  useEffect(()=>{ if(route.params?.newRecord){ pendingNew.current=route.params.newRecord; navigation.setParams({newRecord:undefined}); } },[route.params?.newRecord]);
+  useEffect(()=>{
+    if(!pendingNew.current || !token || loading || errors.care || section!==routeSection || !careKinds[section])return;
+    pendingNew.current=null; edit(null);
+  },[route.params?.newRecord,token,loading,errors.care,section,routeSection]);
   function chip(label,selected,onPress,key=label){return <TouchableOpacity key={key} accessibilityRole="button" accessibilityState={{selected}} onPress={onPress} style={[styles.chip,selected && styles.chipActive]}><Text style={{color:selected?"white":colors.text,fontFamily,fontSize:12}}>{label}</Text></TouchableOpacity>;}
   function edit(record,preset){const nextForm={...createCareForm(record?.kind || section, record),...(preset || {})};initialForm.current=JSON.stringify(nextForm);setFormError("");setForm(nextForm);}
   function closeForm(){
@@ -107,6 +114,7 @@ export default function CareScreen({ navigation, route }) {
       {events.length>visible?<Button title="Mostrar mais eventos" variant="outline" onPress={()=>setVisible(value=>value+30)}/>:null}
       <Text style={styles.note}>Até 1.000 registros de cuidado e tomadas, mais as análises e até 100 medições recentes. Registros arquivados permanecem na linha do tempo.</Text>
     </>:section==="chart" ? <Card><MeasurementChart records={measurements} onRegister={()=>navigation.navigate("History",{personId,openMeasurement:true,revision:Date.now()})}/></Card>:<>
+      {section==="appointment" && !loading && !errors.care ? <NextAppointmentHero records={records} onOpen={edit}/>:null}
       <Button title={`Adicionar ${careKinds[section]?.singular || "registro"}`} icon="plus" disabled={loading || Boolean(errors.care)} onPress={()=>edit(null)}/>
       {scheduledSection?<CareSchedule key={`${scope+section}:${route.params?.revision || ""}`} initialDate={route.params?.agendaDate} kind={section} records={records} doses={doses} onTaken={taken} onEdit={edit} busy={busy} unavailable={loading || Boolean(errors.care)}/>:null}
       {scheduledSection?<TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:showAllRecords}} onPress={()=>setShowAllRecords(value=>!value)} style={styles.recordsToggle}><Text style={styles.badge}>{showAllRecords?"Fechar lista de registros":"Gerenciar todos os registros"}</Text><MaterialCommunityIcons name={showAllRecords?"chevron-up":"chevron-down"} size={20} color={colors.primary}/></TouchableOpacity>:null}
