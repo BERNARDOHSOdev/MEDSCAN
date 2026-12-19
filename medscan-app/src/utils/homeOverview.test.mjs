@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { dayAndMonth, daysUntil, inDays, initials, measuredAgo, sparkPoints, sparkValues } from "./homeOverview.js";
+
+test("counts calendar days and labels them", () => {
+  assert.equal(daysUntil("2026-12-21", "2026-12-17"), 4);
+  assert.equal(daysUntil("2027-01-01", "2026-12-31"), 1);
+  assert.equal(inDays(0), "hoje");
+  assert.equal(inDays(1), "amanhã");
+  assert.equal(inDays(4), "em 4 dias");
+  assert.deepEqual(dayAndMonth("2026-12-05"), { day: "5", month: "dez" });
+});
+
+test("says how long ago a measurement was taken", () => {
+  const now = new Date(2026, 11, 17, 15).getTime();
+  assert.equal(measuredAgo(new Date(2026, 11, 17, 8).getTime(), now), "hoje");
+  assert.equal(measuredAgo(new Date(2026, 11, 16, 22).getTime(), now), "ontem");
+  assert.equal(measuredAgo(new Date(2026, 11, 14, 9).getTime(), now), "há 3 dias");
+});
+
+test("sparkline uses only real values, oldest first, and needs two points", () => {
+  const history = [{ value: { weight: 71.6 } }, { value: { weight: 72 } }, { value: { weight: 72.4 } }];
+  assert.deepEqual(sparkValues(history, "weight"), [72.4, 72, 71.6]);
+  assert.deepEqual(sparkPoints([70], 100, 30), []);
+  const points = sparkPoints([1, 3], 100, 30);
+  assert.deepEqual(points.map(point => Math.round(point.x)), [4, 96]);
+  assert.ok(points[1].y < points[0].y);
+});
+
+test("initials come from first and last name", () => {
+  assert.equal(initials("Ana Souza Lima"), "AL");
+  assert.equal(initials("ana"), "A");
+  assert.equal(initials(""), "");
+});
