@@ -1,8 +1,8 @@
 import { useAppTheme } from "../context/ThemeContext";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useDesktop } from "../utils/responsive";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Modal, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { fontFamily } from "../constants/theme";
 import MedscanWordmark from "./MedscanWordmark";
@@ -78,27 +78,91 @@ export default function BottomTab({ navigation, active = "Home" }) {
     <View style={styles.sidebarFoot}><MaterialCommunityIcons name="heart-outline" size={20} color={colors.primary} /><Text style={styles.footText}>{"Seu cuidado,\nmais perto."}</Text></View>
     {quickAdd}
   </View>;
-  // Floating translucent pill, as in the approved Início prototype: the active
-  // tab sits on a dark green gradient with its name, the others show only the
-  // icon, and the "+" in the middle is a light green circle.
+  // Floating translucent pill, as in the approved prototype. Each screen draws
+  // its own bar, so the bar remembers the tab that was active before: on the
+  // new screen that tab shrinks back to an icon while the new one grows into
+  // the dark green pill with its name.
   const items = [...tabs.slice(0, 2), { add: true }, ...tabs.slice(2)];
   return (
     <View style={[styles.shell, { bottom: Math.max(insets.bottom, 14), backgroundColor: pill.glass }, Platform.OS === "web" && { backdropFilter: "saturate(1.6) blur(22px)", WebkitBackdropFilter: "saturate(1.6) blur(22px)" }]}>
-      {items.map((tab) => {
-        if (tab.add) return <TouchableOpacity key="add" accessibilityRole="button" accessibilityLabel="Registrar" accessibilityHint="Abre atalhos para registrar consulta, sinal vital, remédio e outros" onPress={() => setAdding(true)} activeOpacity={0.85} style={[styles.addButton, { backgroundColor: pill.accentSoft }]}>
-          <MaterialCommunityIcons name="plus" size={26} color={pill.accent} />
-        </TouchableOpacity>;
-        const isActive = active === tab.route;
-        const icon = <MaterialCommunityIcons name={isActive ? tab.activeIcon || tab.icon : tab.icon} size={isActive ? 21 : 24} color={isActive ? "#FFFFFF" : colors.textMuted} />;
-        return <TouchableOpacity key={tab.route} onPress={() => navigation.navigate(tab.route)} activeOpacity={0.82} accessibilityRole="tab" accessibilityState={{ selected: isActive }} accessibilityLabel={tab.label} style={isActive ? styles.activeWrap : styles.item}>
-          {isActive ? <LinearGradient colors={[pill.deepB, pill.deepA]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.activeItem}>
-            {icon}<Text style={styles.activeLabel} numberOfLines={1}>{tab.label}</Text>
-          </LinearGradient> : icon}
-        </TouchableOpacity>;
-      })}
+      <TabPill items={items} active={active} pill={pill} colors={colors} styles={styles} navigation={navigation} onAdd={() => setAdding(true)} />
       {quickAdd}
     </View>
   );
+}
+
+let lastActive = null;
+
+function TabPill({ items, active, pill, colors, styles, navigation, onAdd }) {
+  const previous = useRef(lastActive !== active ? lastActive : null).current;
+  const progress = useRef(new Animated.Value(previous ? 0 : 1)).current;
+  useEffect(() => {
+    lastActive = active;
+    if (!previous) return undefined;
+    let cancelled = false;
+    const run = reduce => {
+      if (cancelled) return;
+      if (reduce) { progress.setValue(1); return; }
+      Animated.spring(progress, { toValue: 1, friction: 7, tension: 70, useNativeDriver: false }).start();
+    };
+    const check = AccessibilityInfo.isReduceMotionEnabled?.();
+    if (check?.then) check.then(run, () => run(false)); else run(false);
+    return () => { cancelled = true; };
+  }, [active, previous, progress]);
+  return items.map(tab => {
+    if (tab.add) return <AddButton key="add" pill={pill} styles={styles} onPress={onAdd} />;
+    const level = tab.route === active ? progress : tab.route === previous ? progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) : null;
+    return <TabItem key={tab.route} tab={tab} level={level} selected={tab.route === active} pill={pill} colors={colors} styles={styles} onPress={() => navigation.navigate(tab.route)} />;
+  });
+}
+
+function usePressScale() {
+  const scale = useRef(new Animated.Value(1)).current;
+  const to = value => Animated.spring(scale, { toValue: value, friction: 5, tension: 160, useNativeDriver: Platform.OS !== "web" }).start();
+  return { scale, onPressIn: () => to(0.9), onPressOut: () => to(1) };
+}
+
+function AddButton({ pill, styles, onPress }) {
+  const press = usePressScale();
+  const turn = useRef(new Animated.Value(0)).current;
+  function open() {
+    turn.setValue(0);
+    Animated.timing(turn, { toValue: 1, duration: 260, easing: Easing.out(Easing.back(1.6)), useNativeDriver: Platform.OS !== "web" }).start();
+    onPress();
+  }
+  const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "90deg"] });
+  return <Pressable accessibilityRole="button" accessibilityLabel="Registrar" accessibilityHint="Abre atalhos para registrar consulta, sinal vital, remédio e outros" onPress={open} onPressIn={press.onPressIn} onPressOut={press.onPressOut}>
+    <Animated.View style={[styles.addButton, { backgroundColor: pill.accentSoft, transform: [{ scale: press.scale }, { rotate }] }]}>
+      <MaterialCommunityIcons name="plus" size={26} color={pill.accent} />
+    </Animated.View>
+  </Pressable>;
+}
+
+const LABEL_WIDTH = 96;
+
+function TabItem({ tab, level, selected, pill, colors, styles, onPress }) {
+  const press = usePressScale();
+  const on = level || (selected ? 1 : 0);
+  const anim = typeof on !== "number";
+  const pick = (from, to) => anim ? on.interpolate({ inputRange: [0, 1], outputRange: [from, to], extrapolate: "clamp" }) : on ? to : from;
+  const iconColor = selected ? "#FFFFFF" : colors.textMuted;
+  // The icon of the tab that is leaving stays white until the pill under it
+  // has mostly faded, then switches to the muted grey.
+  const leaving = anim && !selected;
+  return <Pressable onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={tab.label}>
+    <Animated.View style={[styles.tabItem, { paddingHorizontal: pick(12, 16), transform: [{ scale: press.scale }] }]}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: pick(0, 1) }]}>
+        <LinearGradient colors={[pill.deepB, pill.deepA]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.tabGlow} />
+      </Animated.View>
+      <View>
+        <MaterialCommunityIcons name={selected ? tab.activeIcon || tab.icon : tab.icon} size={selected ? 21 : 24} color={iconColor} />
+        {leaving ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: pick(0, 1) }]}><MaterialCommunityIcons name={tab.icon} size={24} color="#FFFFFF" /></Animated.View> : null}
+      </View>
+      <Animated.View style={{ maxWidth: pick(0, LABEL_WIDTH), marginLeft: pick(0, 7), opacity: pick(0, 1), overflow: "hidden" }}>
+        <Text style={styles.activeLabel} numberOfLines={1}>{tab.label}</Text>
+      </Animated.View>
+    </Animated.View>
+  </Pressable>;
 }
 
 const createStyles = (colors) => StyleSheet.create({
@@ -129,10 +193,9 @@ const createStyles = (colors) => StyleSheet.create({
     shadowRadius: 30,
     elevation: 8
   },
-  item: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
-  activeWrap: { flexShrink: 1, minWidth: 0 },
-  activeItem: { height: 48, borderRadius: 24, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 16 },
-  activeLabel: { fontFamily, fontSize: 14, fontWeight: "600", color: "#FFFFFF", flexShrink: 1 },
+  tabItem: { minWidth: 48, height: 48, borderRadius: 24, flexDirection: "row", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  tabGlow: { flex: 1, borderRadius: 24 },
+  activeLabel: { fontFamily, fontSize: 14, fontWeight: "600", color: "#FFFFFF" },
   addButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   sideAdd: { flexDirection: "row", alignItems: "center", gap: 12, height: 46, paddingHorizontal: 14, borderRadius: 999, marginBottom: 10 },
   sideAddText: { fontFamily, fontSize: 14, fontWeight: "700", color: colors.surface },

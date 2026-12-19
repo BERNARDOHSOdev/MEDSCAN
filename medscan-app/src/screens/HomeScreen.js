@@ -4,8 +4,9 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import Svg, { Circle, Defs, LinearGradient as SvgLinear, Polyline, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Circle } from "react-native-svg";
 import BottomTab from "../components/BottomTab";
+import { GlowBackground, PALETTE, Sparkline } from "../components/IosKit";
 import { CapsuleArtwork, RecordArtwork } from "../components/HomeArtwork";
 import { useAuth } from "../context/AuthContext";
 import { useAppTheme } from "../context/ThemeContext";
@@ -16,15 +17,9 @@ import { dailyCare, agendaDateLabel } from "../utils/dailyCare";
 import { careRoutes, localDate } from "../utils/careRecords";
 import { kindColors } from "../utils/kindColors";
 import { formatVital, vitalHistory, vitalType } from "../utils/vitalTypes";
-import { dayAndMonth, daysUntil, greetingFor, inDays, initials, measuredAgo, shortName, sparkPoints, sparkValues } from "../utils/homeOverview";
+import { dayAndMonth, daysUntil, greetingFor, inDays, initials, measuredAgo, shortName, sparkValues } from "../utils/homeOverview";
 
 const EMPTY = { status: "loading", records: [], doses: [], vitals: [], cycle: null };
-
-// Apple-like palette for the Início cards, in MEDSCAN greens.
-const PALETTE = {
-  light: { deepA: "#0A2722", deepB: "#13493F", deepC: "#1C6B5B", mintA: "#EAF6F1", mintB: "#CDEBDF", mintInk: "#0E3B33", recA: "#127A66", recB: "#0B3F36", recGlow: "#2FA88C", soft: "#F1F5F3" },
-  dark: { deepA: "#0B2621", deepB: "#124A3F", deepC: "#1E7564", mintA: "#122823", mintB: "#163A31", mintInk: "#D8F2E8", recA: "#0F5A4C", recB: "#08241F", recGlow: "#1E7564", soft: "#18231F" }
-};
 
 function Ring({ size, stroke, progress, color, track, children }) {
   const radius = (size - stroke) / 2, length = 2 * Math.PI * radius;
@@ -40,28 +35,6 @@ function Ring({ size, stroke, progress, color, track, children }) {
 }
 
 // Card background like the prototype: a soft radial light over a diagonal gradient.
-function GlowBackground({ from, to, glow, glowOpacity = 1, cx = "100%", cy = "0%", r = "120%", stop = 0.55 }) {
-  const id = React.useId().replace(/:/g, "");
-  return <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} preserveAspectRatio="none">
-    <Defs>
-      <SvgLinear id={`l${id}`} x1="0" y1="0" x2="0.75" y2="1"><Stop offset="0" stopColor={from} /><Stop offset="0.7" stopColor={to} /><Stop offset="1" stopColor={to} /></SvgLinear>
-      <RadialGradient id={`r${id}`} cx={cx} cy={cy} r={r} fx={cx} fy={cy} gradientUnits="objectBoundingBox"><Stop offset="0" stopColor={glow} stopOpacity={glowOpacity} /><Stop offset={stop} stopColor={glow} stopOpacity="0" /></RadialGradient>
-    </Defs>
-    <Rect x="0" y="0" width="100%" height="100%" fill={`url(#l${id})`} />
-    <Rect x="0" y="0" width="100%" height="100%" fill={`url(#r${id})`} />
-  </Svg>;
-}
-
-function Sparkline({ values, color, height = 26 }) {
-  const [width, setWidth] = useState(0);
-  const points = sparkPoints(values, width, height, 3);
-  return <View style={{ height, marginTop: 8 }} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-    {points.length ? <Svg width={width} height={height}>
-      <Polyline points={points.map(point => `${point.x},${point.y}`).join(" ")} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg> : null}
-  </View>;
-}
-
 export default function HomeScreen({ navigation }) {
   const { colors, styles, isDark } = useAppTheme(createStyles);
   const desktop = useDesktop();
