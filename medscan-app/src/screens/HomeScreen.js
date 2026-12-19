@@ -6,7 +6,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle, Polyline } from "react-native-svg";
 import BottomTab from "../components/BottomTab";
-import { RecordArtwork } from "../components/HomeArtwork";
+import { CapsuleArtwork, RecordArtwork } from "../components/HomeArtwork";
 import { useAuth } from "../context/AuthContext";
 import { useAppTheme } from "../context/ThemeContext";
 import { fontFamily } from "../constants/theme";
@@ -16,11 +16,16 @@ import { dailyCare, agendaDateLabel } from "../utils/dailyCare";
 import { careRoutes, localDate } from "../utils/careRecords";
 import { kindColors } from "../utils/kindColors";
 import { formatVital, vitalHistory, vitalType } from "../utils/vitalTypes";
-import { dayAndMonth, daysUntil, inDays, initials, measuredAgo, sparkPoints, sparkValues } from "../utils/homeOverview";
+import { dayAndMonth, daysUntil, greetingFor, inDays, initials, measuredAgo, shortName, sparkPoints, sparkValues } from "../utils/homeOverview";
 
 const EMPTY = { status: "loading", records: [], doses: [], vitals: [], cycle: null };
 
-// Ring used by the medicine card and the cycle tile.
+// Apple-like palette for the Início cards, in MEDSCAN greens.
+const PALETTE = {
+  light: { deepA: "#0A2722", deepB: "#13493F", deepC: "#1C6B5B", mintA: "#EAF6F1", mintB: "#CDEBDF", mintInk: "#0E3B33", recA: "#127A66", recB: "#0B3F36", soft: "#F1F5F3" },
+  dark: { deepA: "#0B2621", deepB: "#124A3F", deepC: "#1E7564", mintA: "#122823", mintB: "#163A31", mintInk: "#D8F2E8", recA: "#0F5A4C", recB: "#08241F", soft: "#18231F" }
+};
+
 function Ring({ size, stroke, progress, color, track, children }) {
   const radius = (size - stroke) / 2, length = 2 * Math.PI * radius;
   const filled = Math.max(0, Math.min(1, progress)) * length;
@@ -34,14 +39,12 @@ function Ring({ size, stroke, progress, color, track, children }) {
   </View>;
 }
 
-function Sparkline({ values, color }) {
+function Sparkline({ values, color, height = 26 }) {
   const [width, setWidth] = useState(0);
-  const height = 34;
-  const points = sparkPoints(values, width, height);
-  return <View style={{ height, marginTop: 10 }} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+  const points = sparkPoints(values, width, height, 3);
+  return <View style={{ height, marginTop: 8 }} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
     {points.length ? <Svg width={width} height={height}>
-      <Polyline points={points.map(point => `${point.x},${point.y}`).join(" ")} fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
-      <Circle cx={points.at(-1).x} cy={points.at(-1).y} r={3.5} fill={color} />
+      <Polyline points={points.map(point => `${point.x},${point.y}`).join(" ")} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
     </Svg> : null}
   </View>;
 }
@@ -52,6 +55,7 @@ export default function HomeScreen({ navigation }) {
   const focused = useIsFocused();
   const { user, token } = useAuth();
   const tint = kindColors(colors, isDark);
+  const pal = isDark ? PALETTE.dark : PALETTE.light;
   const [data, setData] = useState(EMPTY);
   const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -81,16 +85,13 @@ export default function HomeScreen({ navigation }) {
   const medication = care.medication;
   const appointment = care.appointment;
   const vaccine = care.vaccine;
-  const pressureType = vitalType("bloodPressure"), weightType = vitalType("weight");
-  const pressure = vitalHistory(data.vitals, pressureType);
-  const weight = vitalHistory(data.vitals, weightType);
   const cycle = data.cycle?.cycleDay ? data.cycle : null;
+  const vitalsShown = ["bloodPressure", "heartRate", "weight"].map(id => { const type = vitalType(id); return { type, history: vitalHistory(data.vitals, type) }; });
 
-  const firstName = user?.name?.split(" ")[0] || "";
-  const dateLabel = now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const openCare = (kind, extra = {}) => navigation.navigate(careRoutes[kind], { section: kind, personId: "self", revision: Date.now(), ...extra });
   const addCare = kind => navigation.navigate(careRoutes[kind], { section: kind, personId: "self", revision: Date.now(), newRecord: Date.now() });
   const needLogin = () => navigation.navigate("Login", { returnToPrevious: true });
+  const signedIn = Boolean(token);
 
   async function markTaken() {
     if (!medication || saving) return;
@@ -100,181 +101,190 @@ export default function HomeScreen({ navigation }) {
     finally { setSaving(false); }
   }
 
-  const heroColors = isDark ? ["#064C40", "#0A3A36"] : ["#07584F", "#09937B"];
-  const medicineCard = () => {
-    if (data.status === "guest") return <View style={styles.heroBody}>
-      <Text style={styles.eyebrow}>SEU DIA</Text>
+  // ---------- pieces ----------
+  const userInitials = initials(user?.name);
+  const avatar = userInitials ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Abrir perfil" onPress={() => navigation.navigate("Profile")}>
+    <LinearGradient colors={["#5FD3B4", "#0F7A66"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.avatarRing}><View style={styles.avatarInner}><Text style={styles.avatarText}>{userInitials}</Text></View></LinearGradient>
+  </TouchableOpacity> : <View />;
+  const bell = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Notificações" onPress={() => navigation.navigate("Notifications")} style={styles.circleButton}><MaterialCommunityIcons name="bell-outline" size={21} color={colors.text} /></TouchableOpacity>;
+  const greeting = <View>
+    <Text style={styles.hi}>{greetingFor(now.getHours())}</Text>
+    <Text accessibilityRole="header" style={[styles.name, desktop && styles.nameDesktop]} numberOfLines={1}>{shortName(user?.name) || "bem-vindo"}</Text>
+  </View>;
+  const ask = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Conversar com a IA sobre como você está se sentindo" onPress={() => navigation.navigate("Analyze", { type: "symptoms" })} activeOpacity={0.85} style={[styles.ask, desktop && { flex: 1, marginTop: 0 }]}>
+    <MaterialCommunityIcons name="creation" size={19} color={colors.primaryMedium} />
+    <Text style={styles.askText} numberOfLines={1}>Como você está se sentindo hoje?</Text>
+    <LinearGradient colors={[pal.deepB, pal.deepA]} style={styles.askGo}><MaterialCommunityIcons name="arrow-right" size={18} color="#FFFFFF" /></LinearGradient>
+  </TouchableOpacity>;
+
+  const heroContent = () => {
+    if (data.status === "guest") return <>
+      <Text style={styles.heroLabel}>Seu dia</Text>
       <Text style={styles.heroTitle}>Entre para ver seus remédios e consultas</Text>
-      <View style={styles.heroActions}><TouchableOpacity accessibilityRole="button" onPress={needLogin} style={styles.ctaSolid}><Text style={styles.ctaSolidText}>Entrar na minha conta</Text></TouchableOpacity></View>
-    </View>;
-    if (data.status === "loading") return <View style={[styles.heroBody, styles.center]} accessibilityLiveRegion="polite"><ActivityIndicator color="#FFFFFF" /><Text style={styles.heroSub}>Carregando seu dia…</Text></View>;
-    if (data.status === "error") return <View style={styles.heroBody}>
-      <Text style={styles.eyebrow}>SEU DIA</Text>
+      <View style={styles.heroActions}><TouchableOpacity accessibilityRole="button" onPress={needLogin} style={styles.pillWhite}><Text style={styles.pillWhiteText}>Entrar na minha conta</Text></TouchableOpacity></View>
+    </>;
+    if (data.status === "loading") return <View style={styles.heroLoading} accessibilityLiveRegion="polite"><ActivityIndicator color="#FFFFFF" /><Text style={styles.heroSub}>Carregando seu dia…</Text></View>;
+    if (data.status === "error") return <>
+      <Text style={styles.heroLabel}>Seu dia</Text>
       <Text style={styles.heroTitle} accessibilityRole="alert">Não foi possível carregar sua agenda</Text>
-      <View style={styles.heroActions}><TouchableOpacity accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={styles.ctaSolid}><MaterialCommunityIcons name="refresh" size={17} color={colors.onCta} /><Text style={styles.ctaSolidText}>Tentar de novo</Text></TouchableOpacity></View>
-    </View>;
-    if (!medication) return <View style={styles.heroBody}>
-      <Text style={styles.eyebrow}>{care.pendingEarlier ? "REMÉDIOS DE HOJE" : "PRÓXIMO REMÉDIO"}</Text>
+      <View style={styles.heroActions}><TouchableOpacity accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={styles.pillWhite}><MaterialCommunityIcons name="refresh" size={17} color="#0A2722" /><Text style={styles.pillWhiteText}>Tentar de novo</Text></TouchableOpacity></View>
+    </>;
+    if (!medication) return <>
+      <Text style={styles.heroLabel}>{care.pendingEarlier ? "Remédios de hoje" : "Próximo remédio"}</Text>
       <Text style={styles.heroTitle}>{care.pendingEarlier ? "Horários sem confirmação" : "Nenhum horário programado"}</Text>
-      <Text style={styles.heroSub}>{care.pendingEarlier ? "Confira na sua rotina o que já foi tomado." : "Adicione sua receita e o MEDSCAN mostra o próximo horário aqui."}</Text>
-      <View style={styles.heroActions}><TouchableOpacity accessibilityRole="button" onPress={() => care.pendingEarlier ? openCare("medication", { agendaDate: today }) : addCare("medication")} style={styles.ctaSolid}>
-        <MaterialCommunityIcons name={care.pendingEarlier ? "calendar-check-outline" : "plus"} size={17} color={colors.onCta} /><Text style={styles.ctaSolidText}>{care.pendingEarlier ? "Ver rotina" : "Adicionar remédio"}</Text></TouchableOpacity></View>
-    </View>;
+      <Text style={[styles.heroSub, styles.heroText]}>{care.pendingEarlier ? "Confira na sua rotina o que já foi tomado." : "Adicione sua receita e o MEDSCAN mostra o próximo horário aqui."}</Text>
+      <View style={styles.heroActions}><TouchableOpacity accessibilityRole="button" onPress={() => care.pendingEarlier ? openCare("medication", { agendaDate: today }) : addCare("medication")} style={styles.pillWhite}>
+        <MaterialCommunityIcons name={care.pendingEarlier ? "calendar-check-outline" : "plus"} size={17} color="#0A2722" /><Text style={styles.pillWhiteText}>{care.pendingEarlier ? "Ver rotina" : "Adicionar remédio"}</Text></TouchableOpacity></View>
+    </>;
     const isToday = medication.date === today;
-    return <View style={styles.heroBody}>
-      <View style={styles.heroRow}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.eyebrow}>{`PRÓXIMO REMÉDIO · ${isToday ? "" : `${agendaDateLabel(medication.date, now).toUpperCase()} `}${medication.time}`}</Text>
-          <Text style={styles.heroTitle} numberOfLines={2}>{medication.record.name}</Text>
-          <Text style={styles.heroSub} numberOfLines={2}>{medication.record.dose || "Dose não informada"}</Text>
-        </View>
-        {care.dosesToday ? <Ring size={66} stroke={7} progress={care.takenToday / care.dosesToday} color={colors.cta} track="rgba(255,255,255,0.18)">
-          <Text style={styles.ringValue}>{`${care.takenToday}/${care.dosesToday}`}</Text><Text style={styles.ringCaption}>hoje</Text>
-        </Ring> : null}
-      </View>
+    return <>
+      <Text style={styles.heroLabel}>{isToday ? "Próximo remédio" : `Próximo remédio · ${agendaDateLabel(medication.date, now).toLowerCase()}`}</Text>
+      <Text style={[styles.heroTime, desktop && styles.heroTimeDesktop]}>{medication.time}</Text>
+      <Text style={[styles.heroMed, styles.heroText]} numberOfLines={1}>{medication.record.name}</Text>
+      <Text style={[styles.heroSub, styles.heroText]} numberOfLines={1}>{medication.record.dose || "Dose não informada"}</Text>
       {care.pendingEarlier ? <Text style={styles.heroNote}>{`${care.pendingEarlier} ${care.pendingEarlier === 1 ? "horário anterior sem confirmação" : "horários anteriores sem confirmação"}`}</Text> : null}
       <View style={styles.heroActions}>
-        {isToday ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Registrar que tomei ${medication.record.name} das ${medication.time}`} disabled={saving} onPress={markTaken} style={styles.ctaSolid}>
-          {saving ? <ActivityIndicator size="small" color={colors.onCta} /> : <MaterialCommunityIcons name="check" size={17} color={colors.onCta} />}<Text style={styles.ctaSolidText}>Tomei</Text>
+        {isToday ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Registrar que tomei ${medication.record.name} das ${medication.time}`} disabled={saving} onPress={markTaken} style={styles.pillWhite}>
+          {saving ? <ActivityIndicator size="small" color="#0A2722" /> : <MaterialCommunityIcons name="check" size={17} color="#0A2722" />}<Text style={styles.pillWhiteText}>Tomei</Text>
         </TouchableOpacity> : null}
-        <TouchableOpacity accessibilityRole="button" onPress={() => openCare("medication", { agendaDate: medication.date })} style={styles.ctaGhost}>
-          <MaterialCommunityIcons name="calendar-check-outline" size={17} color="#FFFFFF" /><Text style={styles.ctaGhostText}>Ver rotina</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ver rotina de remédios" onPress={() => openCare("medication", { agendaDate: medication.date })} style={styles.pillGlass}>
+          <Text style={styles.pillGlassText}>{care.dosesToday ? `${care.takenToday} de ${care.dosesToday} hoje` : "Ver rotina"}</Text>
         </TouchableOpacity>
       </View>
-    </View>;
+    </>;
   };
+  const hero = <LinearGradient colors={[pal.deepB, pal.deepA]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.hero, desktop && styles.heroDesktop]}>
+    <View pointerEvents="none" style={[styles.heroGlow, { backgroundColor: pal.deepC }]} />
+    <View pointerEvents="none" style={styles.heroShine} />
+    <View pointerEvents="none" style={[styles.heroArt, desktop && styles.heroArtDesktop]}><CapsuleArtwork active={focused} size={desktop ? 1.3 : 1} /></View>
+    {heroContent()}
+  </LinearGradient>;
 
-  const tileLabel = (icon, label, color) => <View style={styles.tileHead}><MaterialCommunityIcons name={icon} size={17} color={color} /><Text style={[styles.tileLabel, { color }]}>{label}</Text></View>;
-  const emptyTile = text => <><Text style={[styles.tileBig, { color: colors.textMuted, marginTop: "auto" }]}>—</Text><Text style={styles.tileAction}>{text}</Text></>;
-  const tileStyle = [styles.tile, desktop && styles.tileDesktop];
+  const overview = <LinearGradient colors={[pal.mintA, pal.mintB]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.overview, desktop && styles.fill]}>
+    <View style={styles.overviewTop}>
+      <Text style={[styles.cardTitle, { color: pal.mintInk }]}>Suas medições</Text>
+      <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Vitals")} style={styles.chip}><Text style={[styles.chipText, { color: pal.mintInk }]}>Ver todas</Text><MaterialCommunityIcons name="chevron-right" size={15} color={pal.mintInk} /></TouchableOpacity>
+    </View>
+    <View style={[styles.cols, desktop && { marginTop: "auto" }]}>
+      {vitalsShown.map(({ type, history }, index) => {
+        const latest = history[0];
+        const label = type.id === "heartRate" ? "Pulso" : type.short;
+        return <TouchableOpacity key={type.id} accessibilityRole="button" accessibilityLabel={latest ? `${label}: ${formatVital(latest.value, type)} ${type.unit}, ${measuredAgo(latest.time)}` : `${label}: sem registro. Registrar`}
+          onPress={() => navigation.navigate("Vitals", latest ? { type: type.id } : { record: type.id })} style={[styles.col, index > 0 && [styles.colLine, { borderColor: `${pal.mintInk}22` }]]}>
+          <Text style={[styles.colKey, { color: pal.mintInk }]}>{label}</Text>
+          <Text style={[styles.colValue, { color: latest ? pal.mintInk : colors.textMuted }]} numberOfLines={1} adjustsFontSizeToFit>{latest ? formatVital(latest.value, type) : "—"}</Text>
+          <View style={styles.colUnitRow}><Text style={[styles.colUnit, { color: latest ? pal.mintInk : colors.primary }]}>{latest ? type.unit : "Registrar"}</Text>{latest ? <MaterialCommunityIcons name={type.icon} size={14} color={tint.vital} /> : null}</View>
+          {latest ? <Sparkline values={sparkValues(history, type.fields[0].key)} color={tint.vital} /> : <View style={{ height: 34 }} />}
+        </TouchableOpacity>;
+      })}
+    </View>
+  </LinearGradient>;
 
+  const badge = (icon, color) => <View style={[styles.badge, { backgroundColor: `${color}22` }]}><MaterialCommunityIcons name={icon} size={16} color={color} /></View>;
   const appointmentDays = appointment ? daysUntil(appointment.date, today) : null;
-  const appointmentTile = <TouchableOpacity key="appointment" accessibilityRole="button" style={tileStyle}
+  const appointmentTile = <TouchableOpacity accessibilityRole="button" style={[styles.card, styles.tile, desktop && styles.fill]}
     accessibilityLabel={appointment ? `Consulta: ${appointment.name}, ${inDays(appointmentDays)} às ${appointment.time}` : "Consulta: nenhuma marcada. Agendar"}
-    onPress={() => !token ? needLogin() : appointment ? openCare("appointment", { agendaDate: appointment.date }) : addCare("appointment")}>
-    {tileLabel("calendar-clock", "Consulta", tint.appointment)}
+    onPress={() => !signedIn ? needLogin() : appointment ? openCare("appointment", { agendaDate: appointment.date }) : addCare("appointment")}>
+    <View style={styles.tileHead}>{badge("calendar-clock", tint.appointment)}<Text style={styles.tileLabel}>Consulta</Text></View>
     {appointment ? <>
-      <Text style={[styles.tileBig, { marginTop: "auto" }]}>{dayAndMonth(appointment.date).day}<Text style={styles.tileUnit}> {dayAndMonth(appointment.date).month}</Text></Text>
+      <Text style={styles.tileBig}>{dayAndMonth(appointment.date).day}<Text style={styles.tileUnit}> {dayAndMonth(appointment.date).month}</Text></Text>
       <Text style={styles.tileTitle} numberOfLines={1}>{appointment.name}</Text>
       <Text style={styles.tileCaption} numberOfLines={1}>{`${inDays(appointmentDays)} · ${appointment.time}`}</Text>
-    </> : emptyTile("Agendar")}
+    </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>Agendar</Text></>}
   </TouchableOpacity>;
-
-  const cycleTile = <TouchableOpacity key="cycle" accessibilityRole="button" style={tileStyle}
+  const cycleTile = <TouchableOpacity accessibilityRole="button" style={[styles.card, styles.tile, desktop && styles.fill]}
     accessibilityLabel={cycle ? `Ciclo: dia ${cycle.cycleDay}` : "Ciclo: sem registros. Registrar menstruação"}
-    onPress={() => token ? navigation.navigate("Cycle", { personId: "self" }) : needLogin()}>
-    {tileLabel("water-outline", "Ciclo", tint.cycle)}
+    onPress={() => signedIn ? navigation.navigate("Cycle", { personId: "self" }) : needLogin()}>
+    <View style={styles.tileHead}>{badge("water-outline", tint.cycle)}<Text style={styles.tileLabel}>Ciclo</Text></View>
     {cycle ? <>
-      <View style={{ marginTop: 10 }}><Ring size={70} stroke={7} progress={cycle.cycleDay / (cycle.averageCycle || 28)} color={tint.cycle} track={`${tint.cycle}26`}>
+      <View style={{ marginTop: 12 }}><Ring size={72} stroke={7} progress={cycle.cycleDay / (cycle.averageCycle || 28)} color={tint.cycle} track={`${tint.cycle}26`}>
         <Text style={styles.ringSmall}>DIA</Text><Text style={styles.ringNumber}>{cycle.cycleDay}</Text>
       </Ring></View>
-      <Text style={[styles.tileCaption, { marginTop: 8 }]} numberOfLines={2}>{cycle.daysUntilNext == null ? "Registre mais ciclos para prever" : cycle.daysUntilNext < 0 ? `Atraso de ${-cycle.daysUntilNext} ${cycle.daysUntilNext === -1 ? "dia" : "dias"}` : `Menstruação ${cycle.daysUntilNext <= 1 ? inDays(cycle.daysUntilNext) : `em ~${cycle.daysUntilNext} dias`}`}</Text>
-    </> : emptyTile("Registrar menstruação")}
+      <Text style={[styles.tileCaption, { marginTop: "auto", paddingTop: 8 }]} numberOfLines={2}>{cycle.daysUntilNext == null ? "Registre mais ciclos para prever" : cycle.daysUntilNext < 0 ? `Atraso de ${-cycle.daysUntilNext} ${cycle.daysUntilNext === -1 ? "dia" : "dias"}` : `Menstruação ${cycle.daysUntilNext <= 1 ? inDays(cycle.daysUntilNext) : `em ~${cycle.daysUntilNext} dias`}`}</Text>
+    </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>Registrar menstruação</Text></>}
   </TouchableOpacity>;
 
-  const vitalTile = (type, history, key) => {
-    const latest = history[0], previous = history[1];
-    const mainKey = type.fields[0].key;
-    const change = latest && previous ? latest.value[mainKey] - previous.value[mainKey] : null;
-    const caption = !latest ? null : type.id === "weight" && change
-      ? `${change > 0 ? "↑" : "↓"} ${Math.abs(Number(change.toFixed(1))).toString().replace(".", ",")} kg · ${measuredAgo(latest.time)}`
-      : `${type.unit} · ${measuredAgo(latest.time)}`;
-    return <TouchableOpacity key={key} accessibilityRole="button" style={tileStyle}
-      accessibilityLabel={latest ? `${type.short}: ${formatVital(latest.value, type)} ${type.unit}. Abrir histórico` : `${type.short}: sem registro. Registrar`}
-      onPress={() => navigation.navigate("Vitals", latest ? { type: type.id } : { record: type.id })}>
-      {tileLabel(type.icon, type.short, tint.vital)}
-      {latest ? <>
-        <Text style={[styles.tileBig, { marginTop: 12 }]}>{formatVital(latest.value, type)}{type.id === "weight" ? <Text style={styles.tileUnit}> kg</Text> : null}</Text>
-        <Text style={styles.tileCaption} numberOfLines={1}>{caption}</Text>
-        <Sparkline values={sparkValues(history, mainKey)} color={tint.vital} />
-      </> : emptyTile("Registrar")}
-    </TouchableOpacity>;
-  };
+  const quickItems = [
+    { icon: "file-document-outline", label: "Prontuário", on: true, go: () => navigation.navigate("History") },
+    { icon: "card-account-details-star-outline", label: "Emergência", go: () => signedIn ? navigation.navigate("EmergencyCard") : needLogin() },
+    { icon: "needle", label: "Vacinas", go: () => signedIn ? openCare("vaccine") : needLogin() },
+    { icon: "flask-outline", label: "Exames", go: () => signedIn ? navigation.navigate("LabResults", { personId: "self" }) : needLogin() }
+  ];
+  const quick = <View style={[styles.card, styles.quick, desktop && styles.fill]}>
+    <Text style={styles.cardTitle}>Acesso rápido</Text>
+    <View style={[styles.quickRow, desktop && { marginTop: "auto" }]}>
+      {quickItems.map(item => <TouchableOpacity key={item.label} accessibilityRole="button" accessibilityLabel={item.label} onPress={item.go} style={styles.quickItem}>
+        {item.on ? <LinearGradient colors={[pal.mintA, pal.mintB]} style={[styles.quickCircle, { borderWidth: 0 }]}><MaterialCommunityIcons name={item.icon} size={23} color={colors.primary} /></LinearGradient>
+          : <View style={[styles.quickCircle, { backgroundColor: pal.soft }]}><MaterialCommunityIcons name={item.icon} size={23} color={colors.text} /></View>}
+        <Text style={styles.quickLabel} numberOfLines={1} adjustsFontSizeToFit>{item.label}</Text>
+      </TouchableOpacity>)}
+    </View>
+  </View>;
 
-  const shortcut = (icon, color, title, subtitle, onPress) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${title}. ${subtitle}`} onPress={onPress} style={[styles.shortcut, desktop && { flex: 1 }]}>
-    <View style={[styles.icon, { backgroundColor: `${color}1F` }]}><MaterialCommunityIcons name={icon} size={21} color={color} /></View>
-    <View style={{ flex: 1, minWidth: 0 }}><Text style={styles.rowTitle}>{title}</Text><Text style={styles.rowSub}>{subtitle}</Text></View>
-    <View style={styles.arrow}><MaterialCommunityIcons name="arrow-right" size={18} color={colors.background} /></View>
+  const recordCard = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Abrir prontuário: exames, consultas, remédios e relatos" onPress={() => navigation.navigate("History")} activeOpacity={0.9} style={[styles.record, desktop && styles.recordDesktop]}>
+    <LinearGradient colors={[pal.recA, pal.recB]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFillObject} />
+    <View pointerEvents="none" style={styles.recordGlow} />
+    <Text style={styles.heroLabel}>Seu prontuário</Text>
+    <Text style={[styles.recordTitle, desktop && styles.recordTitleDesktop]}>Seu histórico, mais claro.</Text>
+    <Text style={styles.recordCopy}>Exames, consultas, remédios e relatos num só lugar.</Text>
+    <View style={[styles.recordArt, desktop && styles.recordArtDesktop]}><RecordArtwork active={focused} /></View>
+    <View style={styles.recordCta}><Text style={styles.recordCtaText}>Abrir prontuário</Text><View style={styles.recordArrow}><MaterialCommunityIcons name="arrow-top-right" size={17} color="#0A2722" /></View></View>
   </TouchableOpacity>;
 
   const vaccineDays = vaccine ? daysUntil(vaccine.date, today) : null;
-
-  const greeting = <View style={desktop && { flex: 1 }}>
-    <Text style={styles.date}>{dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)}</Text>
-    <Text accessibilityRole="header" style={[styles.hello, desktop && styles.helloDesktop]}>{firstName ? `Olá, ${firstName}` : "Olá"}</Text>
-  </View>;
-  const topButtons = <View style={styles.topActions}>
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Notificações" onPress={() => navigation.navigate("Notifications")} style={styles.roundButton}><MaterialCommunityIcons name="bell-outline" size={21} color={colors.primary} /></TouchableOpacity>
-    {initials(user?.name) ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Abrir perfil" onPress={() => navigation.navigate("Profile")} style={styles.avatar}><Text style={styles.avatarText}>{initials(user?.name)}</Text></TouchableOpacity> : null}
-  </View>;
-  const ask = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Conversar com a IA sobre como você está se sentindo" onPress={() => navigation.navigate("Analyze", { type: "symptoms" })} style={[styles.ask, desktop && styles.askDesktop]} activeOpacity={0.85}>
-    <LinearGradient colors={["#15B497", "#076457"]} style={styles.askIcon}><MaterialCommunityIcons name="creation" size={18} color="white" /></LinearGradient>
-    <Text style={styles.askText} numberOfLines={1}>Como você está se sentindo hoje?</Text>
-    {desktop ? <MaterialCommunityIcons name="arrow-right" size={20} color={colors.primary} /> : null}
-  </TouchableOpacity>;
-  const hero = <LinearGradient colors={heroColors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.hero, desktop && styles.heroDesktop]}>
-    <View pointerEvents="none" style={styles.heroHalo} />
-    {medicineCard()}
-  </LinearGradient>;
-  const tiles = <View style={[styles.grid, desktop && styles.gridDesktop]}>
-    {appointmentTile}
-    {cycleTile}
-    {vitalTile(pressureType, pressure, "pressure")}
-    {vitalTile(weightType, weight, "weight")}
-  </View>;
-  const vaccineRow = <TouchableOpacity accessibilityRole="button" style={[styles.wide, desktop && styles.sideRow]}
+  const vaccineRow = <TouchableOpacity accessibilityRole="button" style={[styles.rowCard, desktop && styles.fill]}
     accessibilityLabel={vaccine ? `Vacina ${vaccine.record.name} prevista ${inDays(vaccineDays)}` : "Vacinação: ver minha carteira"}
-    onPress={() => token ? openCare("vaccine", vaccine ? { agendaDate: vaccine.date } : {}) : needLogin()}>
-    <View style={[styles.icon, { backgroundColor: `${tint.vaccine}1F` }]}><MaterialCommunityIcons name="needle" size={21} color={tint.vaccine} /></View>
+    onPress={() => signedIn ? openCare("vaccine", vaccine ? { agendaDate: vaccine.date } : {}) : needLogin()}>
+    <LinearGradient colors={[colors.surface, colors.surface, pal.mintA]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFillObject} />
+    <View style={[styles.rowIcon, { backgroundColor: `${tint.vaccine}22` }]}><MaterialCommunityIcons name="needle" size={23} color={tint.vaccine} /></View>
     <View style={{ flex: 1, minWidth: 0 }}>
       <Text style={styles.rowTitle} numberOfLines={1}>{vaccine ? vaccine.record.name : "Vacinação"}</Text>
-      <Text style={styles.rowSub} numberOfLines={1}>{vaccine ? `Vacina prevista para ${agendaDateLabel(vaccine.date, now).toLowerCase()}${vaccineDays > 1 ? ` · ${inDays(vaccineDays)}` : ""}` : "Registre as doses da sua carteira"}</Text>
+      <Text style={styles.rowSub} numberOfLines={1}>{vaccine ? `Prevista para ${agendaDateLabel(vaccine.date, now).toLowerCase()}${vaccineDays > 1 ? ` · ${inDays(vaccineDays)}` : ""}` : "Registre as doses da sua carteira"}</Text>
     </View>
-    <MaterialCommunityIcons name="chevron-right" size={21} color={colors.textMuted} />
+    <View style={styles.circleSmall}><MaterialCommunityIcons name="chevron-right" size={19} color={colors.text} /></View>
   </TouchableOpacity>;
-  // The animated record card from the original MEDSCAN home.
-  const recordCard = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Abrir prontuário: exames, consultas, remédios e relatos" onPress={() => navigation.navigate("History")} activeOpacity={0.9} style={[styles.recordCard, desktop && styles.recordDesktop]}>
-    <LinearGradient colors={isDark ? ["#064C40", "#092C2B"] : ["#07584F", "#09937B"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFillObject} />
-    <View pointerEvents="none" style={styles.heroHalo} />
-    <Text style={styles.eyebrow}>SEU PRONTUÁRIO</Text>
-    <Text style={styles.recordTitle}>Seu histórico, mais claro.</Text>
-    <Text style={styles.recordCopy}>Exames, consultas, remédios e relatos organizados num só lugar.</Text>
-    <View style={styles.recordArt}><RecordArtwork active={focused} /></View>
-    <View style={styles.recordCta}><Text style={styles.ctaSolidText}>Abrir prontuário</Text><MaterialCommunityIcons name="arrow-top-right" size={18} color={colors.onCta} /></View>
+  const modeRow = <TouchableOpacity accessibilityRole="button" style={[styles.rowCard, desktop && styles.fill]}
+    accessibilityLabel="Modo consulta: o que mudou desde a última consulta" onPress={() => signedIn ? navigation.navigate("ConsultationMode") : needLogin()}>
+    <View style={[styles.rowIcon, { backgroundColor: `${tint.appointment}22` }]}><MaterialCommunityIcons name="stethoscope" size={23} color={tint.appointment} /></View>
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <Text style={styles.rowTitle}>Modo consulta</Text>
+      <Text style={styles.rowSub} numberOfLines={2}>{appointment && appointmentDays <= 7 ? `Consulta ${inDays(appointmentDays)}: veja o que mudou desde a última` : "O que mudou desde a última consulta"}</Text>
+    </View>
+    <LinearGradient colors={[pal.deepB, pal.deepA]} style={styles.circleSmall}><MaterialCommunityIcons name="arrow-right" size={18} color="#FFFFFF" /></LinearGradient>
   </TouchableOpacity>;
-  const shortcuts = [
-    shortcut("stethoscope", tint.appointment, "Modo consulta", appointment && appointmentDays <= 7 ? `Consulta ${inDays(appointmentDays)}: veja o que mudou desde a última` : "O que mudou desde a última consulta", () => token ? navigation.navigate("ConsultationMode") : needLogin())
-  ];
 
   return (
     <SafeAreaView style={[styles.safe, desktop && desktopPage]} edges={["top", "left", "right"]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, desktop && desktopContent, desktop && styles.desktopWidth]}>
         {desktop ? <>
-          {/* Computer: greeting and IA on one line, medicine card beside the list, tiles in one row. */}
-          <View style={styles.desktopHead}>{greeting}{topButtons}</View>
-          {ask}
-          <View style={styles.desktopRow}>
-            <View style={styles.desktopMain}>{hero}</View>
-            <View style={styles.desktopSide}>{recordCard}</View>
+          <View style={styles.desktopHead}>
+            <View style={{ flex: 1 }}>{greeting}</View>
+            <View style={styles.desktopAsk}>{ask}{bell}</View>
           </View>
-          <Text style={styles.sectionTitle}>Seu painel</Text>
-          {tiles}
-          <View style={[styles.desktopRow, { marginTop: 12 }]}>
-            <View style={styles.desktopHalf}>{vaccineRow}</View>
-            <View style={styles.desktopHalf}>{shortcuts[0]}</View>
+          <View style={styles.row}>
+            <View style={{ flex: 7 }}>{hero}</View>
+            <View style={{ flex: 5 }}>{overview}</View>
+          </View>
+          <View style={styles.row}>
+            <View style={{ flex: 3 }}>{appointmentTile}</View>
+            <View style={{ flex: 3 }}>{cycleTile}</View>
+            <View style={{ flex: 6 }}>{quick}</View>
+          </View>
+          <View style={styles.row}>
+            <View style={{ flex: 7 }}>{recordCard}</View>
+            <View style={{ flex: 5, gap: 18 }}>{vaccineRow}{modeRow}</View>
           </View>
         </> : <>
-          <View style={styles.topBar}>
-            <LinearGradient colors={["#15B497", "#076457"]} style={styles.brandMark}><MaterialCommunityIcons name="pulse" size={22} color="white" /></LinearGradient>
-            {topButtons}
-          </View>
+          <View style={styles.topBar}>{avatar}{bell}</View>
           {greeting}
           {ask}
           {hero}
-          {tiles}
-          {vaccineRow}
+          {overview}
+          <View style={styles.pair}><View style={{ flex: 1 }}>{appointmentTile}</View><View style={{ flex: 1 }}>{cycleTile}</View></View>
+          {quick}
           {recordCard}
-          <View style={styles.shortcuts}>{shortcuts.map((item, index) => <React.Fragment key={index}>{item}</React.Fragment>)}</View>
+          {vaccineRow}
+          {modeRow}
         </>}
       </ScrollView>
       <BottomTab navigation={navigation} active="Home" />
@@ -282,71 +292,96 @@ export default function HomeScreen({ navigation }) {
   );
 }
 
+const soft = { shadowColor: "#10231F", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.06, shadowRadius: 22, elevation: 2 };
 const createStyles = colors => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 18, paddingTop: 8, paddingBottom: 120 },
-  desktopWidth: { maxWidth: 1120, paddingTop: 36 },
-  desktopHead: { flexDirection: "row", alignItems: "flex-end", gap: 16 },
-  helloDesktop: { fontSize: 36, letterSpacing: -1.2 },
-  askDesktop: { marginTop: 22, paddingVertical: 14, paddingHorizontal: 16 },
-  heroDesktop: { marginTop: 0, flex: 1, justifyContent: "center", paddingVertical: 8 },
-  desktopRow: { flexDirection: "row", alignItems: "stretch", gap: 16, marginTop: 16 },
-  desktopMain: { flex: 1.35, minWidth: 0 },
-  desktopSide: { flex: 1, minWidth: 0, gap: 12, justifyContent: "space-between" },
-  sideRow: { marginTop: 0, flex: 1 },
-  desktopHalf: { flex: 1, minWidth: 0 },
-  recordCard: { marginTop: 12, minHeight: 214, padding: 20, borderRadius: 24, overflow: "hidden" },
-  recordDesktop: { marginTop: 0, flex: 1 },
-  recordTitle: { fontFamily, fontSize: 22, fontWeight: "700", letterSpacing: -0.5, color: "#FFFFFF", marginTop: 10, paddingRight: 96 },
-  recordCopy: { fontFamily, fontSize: 13, lineHeight: 19, color: "#D4F4EA", marginTop: 6, paddingRight: 110 },
-  recordArt: { position: "absolute", right: -8, bottom: -6 },
-  recordCta: { flexDirection: "row", alignItems: "center", gap: 10, alignSelf: "flex-start", minHeight: 44, paddingHorizontal: 16, borderRadius: 13, backgroundColor: colors.cta, marginTop: "auto" },
-  sectionTitle: { fontFamily, fontSize: 17, fontWeight: "700", letterSpacing: -0.3, color: colors.text, marginTop: 28 },
-  gridDesktop: { marginTop: 12 },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6, marginBottom: 16 },
-  brandMark: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  topActions: { flexDirection: "row", gap: 8 },
-  roundButton: { width: 40, height: 40, borderRadius: 13, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
-  avatar: { width: 40, height: 40, borderRadius: 13, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontFamily, fontSize: 13, fontWeight: "700", color: colors.primary },
-  date: { fontFamily, fontSize: 13, fontWeight: "600", color: colors.textMuted },
-  hello: { fontFamily, fontSize: 30, fontWeight: "700", letterSpacing: -1, color: colors.text, marginTop: 2 },
-  ask: { flexDirection: "row", alignItems: "center", gap: 11, marginTop: 16, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  askIcon: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  askText: { flex: 1, fontFamily, fontSize: 15, color: colors.textMuted },
-  hero: { marginTop: 16, borderRadius: 24, overflow: "hidden" },
-  heroHalo: { position: "absolute", right: -60, bottom: -95, width: 220, height: 220, borderRadius: 110, borderWidth: 26, borderColor: "rgba(255,255,255,0.05)" },
-  heroBody: { padding: 18, gap: 4 },
-  center: { alignItems: "center", paddingVertical: 34, gap: 10 },
-  heroRow: { flexDirection: "row", alignItems: "center", gap: 14 },
-  eyebrow: { fontFamily, fontSize: 10.5, fontWeight: "700", letterSpacing: 1.1, color: "#C9F1E5" },
-  heroTitle: { fontFamily, fontSize: 23, fontWeight: "700", letterSpacing: -0.5, color: "#FFFFFF", marginTop: 6 },
-  heroSub: { fontFamily, fontSize: 13, lineHeight: 19, color: "#D4F4EA", marginTop: 2 },
+  content: { width: "100%", maxWidth: 520, alignSelf: "center", paddingHorizontal: 18, paddingTop: 10, paddingBottom: 124, gap: 12 },
+  desktopWidth: { maxWidth: 1160, paddingTop: 34, gap: 18 },
+  fill: { flex: 1 },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 },
+  avatarRing: { width: 46, height: 46, borderRadius: 23, padding: 2 },
+  avatarInner: { flex: 1, borderRadius: 21, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
+  avatarText: { fontFamily, fontSize: 15, fontWeight: "600", color: colors.primary, letterSpacing: 0.3 },
+  circleButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", ...soft },
+  hi: { fontFamily, fontSize: 14, color: colors.textMuted, marginTop: 6 },
+  name: { fontFamily, fontSize: 27, fontWeight: "600", letterSpacing: -0.6, color: colors.text },
+  nameDesktop: { fontSize: 34, letterSpacing: -1 },
+  desktopHead: { flexDirection: "row", alignItems: "flex-end", gap: 24 },
+  desktopAsk: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
+  ask: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4, paddingLeft: 16, paddingRight: 7, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.surface, ...soft },
+  askText: { flex: 1, fontFamily, fontSize: 14.5, color: colors.textMuted },
+  askGo: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  row: { flexDirection: "row", gap: 18, alignItems: "stretch" },
+  pair: { flexDirection: "row", gap: 12 },
+
+  hero: { borderRadius: 28, padding: 20, minHeight: 178, overflow: "hidden", shadowColor: "#0A2722", shadowOffset: { width: 0, height: 16 }, shadowOpacity: 0.22, shadowRadius: 30, elevation: 6 },
+  heroDesktop: { flex: 1, minHeight: 236, padding: 26 },
+  heroGlow: { position: "absolute", right: -80, top: -110, width: 300, height: 300, borderRadius: 150, opacity: 0.55 },
+  heroShine: { position: "absolute", left: 0, right: 0, top: 0, height: 70, backgroundColor: "rgba(255,255,255,0.05)" },
+  heroArt: { position: "absolute", right: -10, top: 12 },
+  heroArtDesktop: { right: 14, top: 18 },
+  heroLoading: { alignItems: "center", justifyContent: "center", paddingVertical: 40, gap: 10 },
+  heroLabel: { fontFamily, fontSize: 13, fontWeight: "500", color: "rgba(255,255,255,0.72)" },
+  heroTitle: { fontFamily, fontSize: 22, fontWeight: "600", letterSpacing: -0.4, color: "#FFFFFF", marginTop: 8, paddingRight: 110 },
+  heroTime: { fontFamily, fontSize: 46, fontWeight: "600", letterSpacing: -1.5, color: "#FFFFFF", marginTop: 8, lineHeight: 50 },
+  heroTimeDesktop: { fontSize: 58, lineHeight: 62 },
+  heroText: { paddingRight: 120 },
+  heroMed: { fontFamily, fontSize: 16, fontWeight: "600", color: "#FFFFFF", marginTop: 8 },
+  heroSub: { fontFamily, fontSize: 13, lineHeight: 18, color: "rgba(255,255,255,0.72)", marginTop: 2 },
   heroNote: { fontFamily, fontSize: 12, fontWeight: "600", color: "#FFE3B0", marginTop: 8 },
-  heroActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
-  ctaSolid: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 44, paddingHorizontal: 16, borderRadius: 13, backgroundColor: colors.cta },
-  ctaSolidText: { fontFamily, fontSize: 14, fontWeight: "700", color: colors.onCta },
-  ctaGhost: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 44, paddingHorizontal: 16, borderRadius: 13, backgroundColor: "rgba(255,255,255,0.13)" },
-  ctaGhostText: { fontFamily, fontSize: 14, fontWeight: "700", color: "#FFFFFF" },
-  ringValue: { fontFamily, fontSize: 16, fontWeight: "700", color: "#FFFFFF" },
-  ringCaption: { fontFamily, fontSize: 10, color: "#D4F4EA" },
-  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12, marginTop: 14 },
-  tile: { width: "48.3%", minHeight: 158, padding: 14, borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  tileDesktop: { width: "23.9%", minHeight: 176, padding: 16 },
-  tileHead: { flexDirection: "row", alignItems: "center", gap: 6 },
-  tileLabel: { fontFamily, fontSize: 13, fontWeight: "700" },
-  tileBig: { fontFamily, fontSize: 28, fontWeight: "700", letterSpacing: -0.8, color: colors.text },
-  tileUnit: { fontFamily, fontSize: 13, fontWeight: "600", letterSpacing: 0, color: colors.textMuted },
-  tileTitle: { fontFamily, fontSize: 14, fontWeight: "700", color: colors.text },
-  tileCaption: { fontFamily, fontSize: 12, lineHeight: 17, color: colors.textMuted, marginTop: 2 },
-  tileAction: { fontFamily, fontSize: 13, fontWeight: "700", color: colors.primary, marginTop: 2 },
+  heroActions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16 },
+  pillWhite: { flexDirection: "row", alignItems: "center", gap: 7, height: 42, paddingHorizontal: 17, borderRadius: 999, backgroundColor: "#FFFFFF" },
+  pillWhiteText: { fontFamily, fontSize: 14, fontWeight: "600", color: "#0A2722" },
+  pillGlass: { flexDirection: "row", alignItems: "center", height: 42, paddingHorizontal: 16, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.13)" },
+  pillGlassText: { fontFamily, fontSize: 14, fontWeight: "600", color: "#FFFFFF" },
+
+  overview: { borderRadius: 26, padding: 16, ...soft },
+  overviewTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  cardTitle: { fontFamily, fontSize: 15, fontWeight: "600", color: colors.text },
+  chip: { flexDirection: "row", alignItems: "center", gap: 2, paddingLeft: 11, paddingRight: 6, height: 30, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.55)" },
+  chipText: { fontFamily, fontSize: 12, fontWeight: "500" },
+  cols: { flexDirection: "row", marginTop: 14 },
+  col: { flex: 1, minWidth: 0, paddingHorizontal: 12 },
+  colLine: { borderLeftWidth: 1 },
+  colKey: { fontFamily, fontSize: 12, opacity: 0.72 },
+  colValue: { fontFamily, fontSize: 23, fontWeight: "600", letterSpacing: -0.6, marginTop: 8 },
+  colUnitRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 2 },
+  colUnit: { fontFamily, fontSize: 11.5, opacity: 0.7 },
+
+  card: { backgroundColor: colors.surface, borderRadius: 26, padding: 16, ...soft },
+  tile: { minHeight: 170 },
+  tileHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  badge: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  tileLabel: { fontFamily, fontSize: 13, fontWeight: "600", color: colors.text },
+  tileBig: { fontFamily, fontSize: 34, fontWeight: "600", letterSpacing: -1, color: colors.text, marginTop: "auto", lineHeight: 38 },
+  tileUnit: { fontFamily, fontSize: 13, fontWeight: "500", letterSpacing: 0, color: colors.textMuted },
+  tileTitle: { fontFamily, fontSize: 14, fontWeight: "600", color: colors.text, marginTop: 6 },
+  tileCaption: { fontFamily, fontSize: 12.5, lineHeight: 17, color: colors.textMuted, marginTop: 1 },
+  tileAction: { fontFamily, fontSize: 13, fontWeight: "600", color: colors.primary, marginTop: 4 },
   ringSmall: { fontFamily, fontSize: 9, fontWeight: "700", color: colors.textMuted },
-  ringNumber: { fontFamily, fontSize: 20, fontWeight: "700", color: colors.text, lineHeight: 23 },
-  wide: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 12, padding: 14, borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  icon: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  rowTitle: { fontFamily, fontSize: 15, fontWeight: "700", color: colors.text },
-  rowSub: { fontFamily, fontSize: 12.5, lineHeight: 18, color: colors.textMuted, marginTop: 1 },
-  shortcuts: { gap: 10, marginTop: 12 },
-  shortcut: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  arrow: { width: 34, height: 34, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary }
+  ringNumber: { fontFamily, fontSize: 19, fontWeight: "700", color: colors.text, lineHeight: 22 },
+
+  quick: { paddingBottom: 18 },
+  quickRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 14 },
+  quickItem: { flex: 1, alignItems: "center", gap: 8 },
+  quickCircle: { width: 54, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border },
+  quickLabel: { fontFamily, fontSize: 12, fontWeight: "500", color: colors.text },
+
+  record: { minHeight: 206, borderRadius: 26, padding: 18, paddingBottom: 62, overflow: "hidden" },
+  recordDesktop: { flex: 1, minHeight: 240, padding: 24 },
+  recordGlow: { position: "absolute", right: -40, top: -60, width: 240, height: 240, borderRadius: 120, backgroundColor: "#2FA88C", opacity: 0.35 },
+  recordTitle: { fontFamily, fontSize: 21, fontWeight: "600", letterSpacing: -0.4, color: "#FFFFFF", marginTop: 8, paddingRight: 120 },
+  recordTitleDesktop: { fontSize: 26, paddingRight: 260 },
+  recordCopy: { fontFamily, fontSize: 13, lineHeight: 18, color: "rgba(255,255,255,0.75)", marginTop: 6, paddingRight: 130 },
+  recordArt: { position: "absolute", right: 14, bottom: 4 },
+  recordArtDesktop: { right: 60, bottom: 10, transform: [{ scale: 1.25 }] },
+  recordCta: { position: "absolute", left: 18, bottom: 16, flexDirection: "row", alignItems: "center", gap: 10 },
+  recordCtaText: { fontFamily, fontSize: 14, fontWeight: "600", color: "#FFFFFF" },
+  recordArrow: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+
+  rowCard: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: 26, overflow: "hidden", backgroundColor: colors.surface, ...soft },
+  rowIcon: { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border },
+  rowTitle: { fontFamily, fontSize: 15, fontWeight: "600", color: colors.text },
+  rowSub: { fontFamily, fontSize: 12.5, lineHeight: 17, color: colors.textMuted, marginTop: 1 },
+  circleSmall: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, ...soft }
 });
