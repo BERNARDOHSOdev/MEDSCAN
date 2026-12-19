@@ -1,159 +1,387 @@
-import { useAppTheme } from "../context/ThemeContext";
-import { useDesktop, desktopPage, desktopContent } from "../utils/responsive";
 import React, { useCallback, useState } from "react";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { HeaderArtwork, RecordArtwork } from "../components/HomeArtwork";
+import Svg, { Circle, Polyline } from "react-native-svg";
 import BottomTab from "../components/BottomTab";
-import ActionRow from "../components/ActionRow";
+import { CapsuleArtwork, RecordArtwork } from "../components/HomeArtwork";
 import { useAuth } from "../context/AuthContext";
+import { useAppTheme } from "../context/ThemeContext";
 import { fontFamily } from "../constants/theme";
-import MedscanWordmark from "../components/MedscanWordmark";
+import { useDesktop, desktopPage, desktopContent } from "../utils/responsive";
 import api from "../api/client";
-import { formatVital, recordValue, vitalType } from "../utils/vitalTypes";
-import DailyCarePanel from "../components/DailyCarePanel";
+import { dailyCare, agendaDateLabel } from "../utils/dailyCare";
+import { careRoutes, localDate } from "../utils/careRecords";
+import { kindColors } from "../utils/kindColors";
+import { formatVital, vitalHistory, vitalType } from "../utils/vitalTypes";
+import { dayAndMonth, daysUntil, greetingFor, inDays, initials, measuredAgo, shortName, sparkPoints, sparkValues } from "../utils/homeOverview";
 
-// Real values only: the latest measurement of each type, or an empty state.
-const homeVitals = ["bloodPressure", "heartRate", "glucose", "spo2"];
+const EMPTY = { status: "loading", records: [], doses: [], vitals: [], cycle: null };
 
-const welcomePhrases = [
-  "Seu cuidado em um só lugar",
-  "Um novo dia para cuidar de você",
-  "Pequenos cuidados, todos os dias",
-  "Sua saúde merece atenção e carinho",
-  "Cada passo conta no seu cuidado",
-  "Seu bem-estar começa com você",
-  "Mais clareza para cuidar da sua saúde",
-  "Hoje é um bom dia para se cuidar"
-];
-let lastWelcomePhrase = -1;
-function nextWelcomePhrase() {
-  // Keep the previous phrase across web reloads, even when storage is blocked.
-  try {
-    const saved = globalThis.sessionStorage?.getItem("medscan:welcome-phrase");
-    if (saved !== null && saved !== undefined) lastWelcomePhrase = Number(saved);
-  } catch {}
-  const candidates = welcomePhrases.map((_, index) => index).filter(index => index !== lastWelcomePhrase);
-  lastWelcomePhrase = candidates[Math.floor(Math.random() * candidates.length)];
-  try { globalThis.sessionStorage?.setItem("medscan:welcome-phrase", String(lastWelcomePhrase)); } catch {}
-  return welcomePhrases[lastWelcomePhrase];
+// Apple-like palette for the Início cards, in MEDSCAN greens.
+const PALETTE = {
+  light: { deepA: "#0A2722", deepB: "#13493F", deepC: "#1C6B5B", mintA: "#EAF6F1", mintB: "#CDEBDF", mintInk: "#0E3B33", recA: "#127A66", recB: "#0B3F36", soft: "#F1F5F3" },
+  dark: { deepA: "#0B2621", deepB: "#124A3F", deepC: "#1E7564", mintA: "#122823", mintB: "#163A31", mintInk: "#D8F2E8", recA: "#0F5A4C", recB: "#08241F", soft: "#18231F" }
+};
+
+function Ring({ size, stroke, progress, color, track, children }) {
+  const radius = (size - stroke) / 2, length = 2 * Math.PI * radius;
+  const filled = Math.max(0, Math.min(1, progress)) * length;
+  return <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+    <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+      <Circle cx={size / 2} cy={size / 2} r={radius} stroke={track} strokeWidth={stroke} fill="none" />
+      {filled > 0 ? <Circle cx={size / 2} cy={size / 2} r={radius} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round"
+        strokeDasharray={`${filled} ${length}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} /> : null}
+    </Svg>
+    {children}
+  </View>;
+}
+
+function Sparkline({ values, color, height = 26 }) {
+  const [width, setWidth] = useState(0);
+  const points = sparkPoints(values, width, height, 3);
+  return <View style={{ height, marginTop: 8 }} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    {points.length ? <Svg width={width} height={height}>
+      <Polyline points={points.map(point => `${point.x},${point.y}`).join(" ")} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg> : null}
+  </View>;
 }
 
 export default function HomeScreen({ navigation }) {
   const { colors, styles, isDark } = useAppTheme(createStyles);
   const desktop = useDesktop();
   const focused = useIsFocused();
-  const [welcomePhrase, setWelcomePhrase] = useState(welcomePhrases[0]);
-  useFocusEffect(useCallback(() => { setWelcomePhrase(nextWelcomePhrase()); }, []));
-  const { user } = useAuth();
-  const [vitals, setVitals] = useState(null);
+  const { user, token } = useAuth();
+  const tint = kindColors(colors, isDark);
+  const pal = isDark ? PALETTE.dark : PALETTE.light;
+  const [data, setData] = useState(EMPTY);
+  const [revision, setRevision] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  const today = localDate(now);
+
   useFocusEffect(useCallback(() => {
     let active = true;
-    api.get("/monitoring?personId=self").then(({ data }) => { if (active) setVitals(data.vitals || {}); }).catch(() => { if (active) setVitals({}); });
+    setNow(new Date());
+    if (!token || !user) { setData({ ...EMPTY, status: "guest" }); return () => { active = false; }; }
+    const day = localDate(new Date());
+    Promise.all([
+      api.get("/care?personId=self", { timeout: 60000 }),
+      api.get("/monitoring/history?personId=self").catch(() => ({ data: { records: [] } })),
+      api.get(`/health/cycle?personId=self&today=${day}`).catch(() => ({ data: null }))
+    ]).then(([care, history, cycle]) => {
+      if (!active) return;
+      if (!Array.isArray(care.data?.records) || !Array.isArray(care.data?.doses)) throw new Error("Invalid agenda");
+      setData({ status: "ready", records: care.data.records, doses: care.data.doses,
+        vitals: Array.isArray(history.data?.records) ? history.data.records : [], cycle: cycle.data?.summary || null });
+    }).catch(() => { if (active) setData({ ...EMPTY, status: "error" }); });
     return () => { active = false; };
-  }, []));
-  const firstName = user?.name?.split(" ")[0] || "bem-vindo";
-  const date = new Date().toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
+  }, [token, user, revision]));
+
+  const ready = data.status === "ready";
+  const care = dailyCare(ready ? data.records : [], ready ? data.doses : [], now);
+  const medication = care.medication;
+  const appointment = care.appointment;
+  const vaccine = care.vaccine;
+  const cycle = data.cycle?.cycleDay ? data.cycle : null;
+  const vitalsShown = ["bloodPressure", "heartRate", "weight"].map(id => { const type = vitalType(id); return { type, history: vitalHistory(data.vitals, type) }; });
+
+  const openCare = (kind, extra = {}) => navigation.navigate(careRoutes[kind], { section: kind, personId: "self", revision: Date.now(), ...extra });
+  const addCare = kind => navigation.navigate(careRoutes[kind], { section: kind, personId: "self", revision: Date.now(), newRecord: Date.now() });
+  const needLogin = () => navigation.navigate("Login", { returnToPrevious: true });
+  const signedIn = Boolean(token);
+
+  async function markTaken() {
+    if (!medication || saving) return;
+    setSaving(true);
+    try { await api.post(`/care/${medication.record._id}/doses`, { date: medication.date, time: medication.time }); setRevision(value => value + 1); }
+    catch (_) { openCare("medication", { agendaDate: medication.date }); }
+    finally { setSaving(false); }
+  }
+
+  // ---------- pieces ----------
+  const userInitials = initials(user?.name);
+  const avatar = userInitials ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Abrir perfil" onPress={() => navigation.navigate("Profile")}>
+    <LinearGradient colors={["#5FD3B4", "#0F7A66"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.avatarRing}><View style={styles.avatarInner}><Text style={styles.avatarText}>{userInitials}</Text></View></LinearGradient>
+  </TouchableOpacity> : <View />;
+  const bell = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Notificações" onPress={() => navigation.navigate("Notifications")} style={styles.circleButton}><MaterialCommunityIcons name="bell-outline" size={21} color={colors.text} /></TouchableOpacity>;
+  const greeting = <View>
+    <Text style={styles.hi}>{greetingFor(now.getHours())}</Text>
+    <Text accessibilityRole="header" style={[styles.name, desktop && styles.nameDesktop]} numberOfLines={1}>{shortName(user?.name) || "bem-vindo"}</Text>
+  </View>;
+  const ask = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Conversar com a IA sobre como você está se sentindo" onPress={() => navigation.navigate("Analyze", { type: "symptoms" })} activeOpacity={0.85} style={[styles.ask, desktop && { flex: 1, marginTop: 0 }]}>
+    <MaterialCommunityIcons name="creation" size={19} color={colors.primaryMedium} />
+    <Text style={styles.askText} numberOfLines={1}>Como você está se sentindo hoje?</Text>
+    <LinearGradient colors={[pal.deepB, pal.deepA]} style={styles.askGo}><MaterialCommunityIcons name="arrow-right" size={18} color="#FFFFFF" /></LinearGradient>
+  </TouchableOpacity>;
+
+  const heroContent = () => {
+    if (data.status === "guest") return <>
+      <Text style={styles.heroLabel}>Seu dia</Text>
+      <Text style={styles.heroTitle}>Entre para ver seus remédios e consultas</Text>
+      <View style={styles.heroActions}><TouchableOpacity accessibilityRole="button" onPress={needLogin} style={styles.pillWhite}><Text style={styles.pillWhiteText}>Entrar na minha conta</Text></TouchableOpacity></View>
+    </>;
+    if (data.status === "loading") return <View style={styles.heroLoading} accessibilityLiveRegion="polite"><ActivityIndicator color="#FFFFFF" /><Text style={styles.heroSub}>Carregando seu dia…</Text></View>;
+    if (data.status === "error") return <>
+      <Text style={styles.heroLabel}>Seu dia</Text>
+      <Text style={styles.heroTitle} accessibilityRole="alert">Não foi possível carregar sua agenda</Text>
+      <View style={styles.heroActions}><TouchableOpacity accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={styles.pillWhite}><MaterialCommunityIcons name="refresh" size={17} color="#0A2722" /><Text style={styles.pillWhiteText}>Tentar de novo</Text></TouchableOpacity></View>
+    </>;
+    if (!medication) return <>
+      <Text style={styles.heroLabel}>{care.pendingEarlier ? "Remédios de hoje" : "Próximo remédio"}</Text>
+      <Text style={styles.heroTitle}>{care.pendingEarlier ? "Horários sem confirmação" : "Nenhum horário programado"}</Text>
+      <Text style={[styles.heroSub, styles.heroText]}>{care.pendingEarlier ? "Confira na sua rotina o que já foi tomado." : "Adicione sua receita e o MEDSCAN mostra o próximo horário aqui."}</Text>
+      <View style={styles.heroActions}><TouchableOpacity accessibilityRole="button" onPress={() => care.pendingEarlier ? openCare("medication", { agendaDate: today }) : addCare("medication")} style={styles.pillWhite}>
+        <MaterialCommunityIcons name={care.pendingEarlier ? "calendar-check-outline" : "plus"} size={17} color="#0A2722" /><Text style={styles.pillWhiteText}>{care.pendingEarlier ? "Ver rotina" : "Adicionar remédio"}</Text></TouchableOpacity></View>
+    </>;
+    const isToday = medication.date === today;
+    return <>
+      <Text style={styles.heroLabel}>{isToday ? "Próximo remédio" : `Próximo remédio · ${agendaDateLabel(medication.date, now).toLowerCase()}`}</Text>
+      <Text style={[styles.heroTime, desktop && styles.heroTimeDesktop]}>{medication.time}</Text>
+      <Text style={[styles.heroMed, styles.heroText]} numberOfLines={1}>{medication.record.name}</Text>
+      <Text style={[styles.heroSub, styles.heroText]} numberOfLines={1}>{medication.record.dose || "Dose não informada"}</Text>
+      {care.pendingEarlier ? <Text style={styles.heroNote}>{`${care.pendingEarlier} ${care.pendingEarlier === 1 ? "horário anterior sem confirmação" : "horários anteriores sem confirmação"}`}</Text> : null}
+      <View style={styles.heroActions}>
+        {isToday ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Registrar que tomei ${medication.record.name} das ${medication.time}`} disabled={saving} onPress={markTaken} style={styles.pillWhite}>
+          {saving ? <ActivityIndicator size="small" color="#0A2722" /> : <MaterialCommunityIcons name="check" size={17} color="#0A2722" />}<Text style={styles.pillWhiteText}>Tomei</Text>
+        </TouchableOpacity> : null}
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ver rotina de remédios" onPress={() => openCare("medication", { agendaDate: medication.date })} style={styles.pillGlass}>
+          <Text style={styles.pillGlassText}>{care.dosesToday ? `${care.takenToday} de ${care.dosesToday} hoje` : "Ver rotina"}</Text>
+        </TouchableOpacity>
+      </View>
+    </>;
+  };
+  const hero = <LinearGradient colors={[pal.deepB, pal.deepA]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.hero, desktop && styles.heroDesktop]}>
+    <View pointerEvents="none" style={[styles.heroGlow, { backgroundColor: pal.deepC }]} />
+    <View pointerEvents="none" style={styles.heroShine} />
+    <View pointerEvents="none" style={[styles.heroArt, desktop && styles.heroArtDesktop]}><CapsuleArtwork active={focused} size={desktop ? 1.3 : 1} /></View>
+    {heroContent()}
+  </LinearGradient>;
+
+  const overview = <LinearGradient colors={[pal.mintA, pal.mintB]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.overview, desktop && styles.fill]}>
+    <View style={styles.overviewTop}>
+      <Text style={[styles.cardTitle, { color: pal.mintInk }]}>Suas medições</Text>
+      <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Vitals")} style={styles.chip}><Text style={[styles.chipText, { color: pal.mintInk }]}>Ver todas</Text><MaterialCommunityIcons name="chevron-right" size={15} color={pal.mintInk} /></TouchableOpacity>
+    </View>
+    <View style={[styles.cols, desktop && { marginTop: "auto" }]}>
+      {vitalsShown.map(({ type, history }, index) => {
+        const latest = history[0];
+        const label = type.id === "heartRate" ? "Pulso" : type.short;
+        return <TouchableOpacity key={type.id} accessibilityRole="button" accessibilityLabel={latest ? `${label}: ${formatVital(latest.value, type)} ${type.unit}, ${measuredAgo(latest.time)}` : `${label}: sem registro. Registrar`}
+          onPress={() => navigation.navigate("Vitals", latest ? { type: type.id } : { record: type.id })} style={[styles.col, index > 0 && [styles.colLine, { borderColor: `${pal.mintInk}22` }]]}>
+          <Text style={[styles.colKey, { color: pal.mintInk }]}>{label}</Text>
+          <Text style={[styles.colValue, { color: latest ? pal.mintInk : colors.textMuted }]} numberOfLines={1} adjustsFontSizeToFit>{latest ? formatVital(latest.value, type) : "—"}</Text>
+          <View style={styles.colUnitRow}><Text style={[styles.colUnit, { color: latest ? pal.mintInk : colors.primary }]}>{latest ? type.unit : "Registrar"}</Text>{latest ? <MaterialCommunityIcons name={type.icon} size={14} color={tint.vital} /> : null}</View>
+          {latest ? <Sparkline values={sparkValues(history, type.fields[0].key)} color={tint.vital} /> : <View style={{ height: 34 }} />}
+        </TouchableOpacity>;
+      })}
+    </View>
+  </LinearGradient>;
+
+  const badge = (icon, color) => <View style={[styles.badge, { backgroundColor: `${color}22` }]}><MaterialCommunityIcons name={icon} size={16} color={color} /></View>;
+  const appointmentDays = appointment ? daysUntil(appointment.date, today) : null;
+  const appointmentTile = <TouchableOpacity accessibilityRole="button" style={[styles.card, styles.tile, desktop && styles.fill]}
+    accessibilityLabel={appointment ? `Consulta: ${appointment.name}, ${inDays(appointmentDays)} às ${appointment.time}` : "Consulta: nenhuma marcada. Agendar"}
+    onPress={() => !signedIn ? needLogin() : appointment ? openCare("appointment", { agendaDate: appointment.date }) : addCare("appointment")}>
+    <View style={styles.tileHead}>{badge("calendar-clock", tint.appointment)}<Text style={styles.tileLabel}>Consulta</Text></View>
+    {appointment ? <>
+      <Text style={styles.tileBig}>{dayAndMonth(appointment.date).day}<Text style={styles.tileUnit}> {dayAndMonth(appointment.date).month}</Text></Text>
+      <Text style={styles.tileTitle} numberOfLines={1}>{appointment.name}</Text>
+      <Text style={styles.tileCaption} numberOfLines={1}>{`${inDays(appointmentDays)} · ${appointment.time}`}</Text>
+    </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>Agendar</Text></>}
+  </TouchableOpacity>;
+  const cycleTile = <TouchableOpacity accessibilityRole="button" style={[styles.card, styles.tile, desktop && styles.fill]}
+    accessibilityLabel={cycle ? `Ciclo: dia ${cycle.cycleDay}` : "Ciclo: sem registros. Registrar menstruação"}
+    onPress={() => signedIn ? navigation.navigate("Cycle", { personId: "self" }) : needLogin()}>
+    <View style={styles.tileHead}>{badge("water-outline", tint.cycle)}<Text style={styles.tileLabel}>Ciclo</Text></View>
+    {cycle ? <>
+      <View style={{ marginTop: 12 }}><Ring size={72} stroke={7} progress={cycle.cycleDay / (cycle.averageCycle || 28)} color={tint.cycle} track={`${tint.cycle}26`}>
+        <Text style={styles.ringSmall}>DIA</Text><Text style={styles.ringNumber}>{cycle.cycleDay}</Text>
+      </Ring></View>
+      <Text style={[styles.tileCaption, { marginTop: "auto", paddingTop: 8 }]} numberOfLines={2}>{cycle.daysUntilNext == null ? "Registre mais ciclos para prever" : cycle.daysUntilNext < 0 ? `Atraso de ${-cycle.daysUntilNext} ${cycle.daysUntilNext === -1 ? "dia" : "dias"}` : `Menstruação ${cycle.daysUntilNext <= 1 ? inDays(cycle.daysUntilNext) : `em ~${cycle.daysUntilNext} dias`}`}</Text>
+    </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>Registrar menstruação</Text></>}
+  </TouchableOpacity>;
+
+  const quickItems = [
+    { icon: "file-document-outline", label: "Prontuário", on: true, go: () => navigation.navigate("History") },
+    { icon: "card-account-details-star-outline", label: "Emergência", go: () => signedIn ? navigation.navigate("EmergencyCard") : needLogin() },
+    { icon: "needle", label: "Vacinas", go: () => signedIn ? openCare("vaccine") : needLogin() },
+    { icon: "flask-outline", label: "Exames", go: () => signedIn ? navigation.navigate("LabResults", { personId: "self" }) : needLogin() }
+  ];
+  const quick = <View style={[styles.card, styles.quick, desktop && styles.fill]}>
+    <Text style={styles.cardTitle}>Acesso rápido</Text>
+    <View style={[styles.quickRow, desktop && { marginTop: "auto" }]}>
+      {quickItems.map(item => <TouchableOpacity key={item.label} accessibilityRole="button" accessibilityLabel={item.label} onPress={item.go} style={styles.quickItem}>
+        {item.on ? <LinearGradient colors={[pal.mintA, pal.mintB]} style={[styles.quickCircle, { borderWidth: 0 }]}><MaterialCommunityIcons name={item.icon} size={23} color={colors.primary} /></LinearGradient>
+          : <View style={[styles.quickCircle, { backgroundColor: pal.soft }]}><MaterialCommunityIcons name={item.icon} size={23} color={colors.text} /></View>}
+        <Text style={styles.quickLabel} numberOfLines={1} adjustsFontSizeToFit>{item.label}</Text>
+      </TouchableOpacity>)}
+    </View>
+  </View>;
+
+  const recordCard = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Abrir prontuário: exames, consultas, remédios e relatos" onPress={() => navigation.navigate("History")} activeOpacity={0.9} style={[styles.record, desktop && styles.recordDesktop]}>
+    <LinearGradient colors={[pal.recA, pal.recB]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFillObject} />
+    <View pointerEvents="none" style={styles.recordGlow} />
+    <Text style={styles.heroLabel}>Seu prontuário</Text>
+    <Text style={[styles.recordTitle, desktop && styles.recordTitleDesktop]}>Seu histórico, mais claro.</Text>
+    <Text style={styles.recordCopy}>Exames, consultas, remédios e relatos num só lugar.</Text>
+    <View style={[styles.recordArt, desktop && styles.recordArtDesktop]}><RecordArtwork active={focused} /></View>
+    <View style={styles.recordCta}><Text style={styles.recordCtaText}>Abrir prontuário</Text><View style={styles.recordArrow}><MaterialCommunityIcons name="arrow-top-right" size={17} color="#0A2722" /></View></View>
+  </TouchableOpacity>;
+
+  const vaccineDays = vaccine ? daysUntil(vaccine.date, today) : null;
+  const vaccineRow = <TouchableOpacity accessibilityRole="button" style={[styles.rowCard, desktop && styles.fill]}
+    accessibilityLabel={vaccine ? `Vacina ${vaccine.record.name} prevista ${inDays(vaccineDays)}` : "Vacinação: ver minha carteira"}
+    onPress={() => signedIn ? openCare("vaccine", vaccine ? { agendaDate: vaccine.date } : {}) : needLogin()}>
+    <LinearGradient colors={[colors.surface, colors.surface, pal.mintA]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFillObject} />
+    <View style={[styles.rowIcon, { backgroundColor: `${tint.vaccine}22` }]}><MaterialCommunityIcons name="needle" size={23} color={tint.vaccine} /></View>
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <Text style={styles.rowTitle} numberOfLines={1}>{vaccine ? vaccine.record.name : "Vacinação"}</Text>
+      <Text style={styles.rowSub} numberOfLines={1}>{vaccine ? `Prevista para ${agendaDateLabel(vaccine.date, now).toLowerCase()}${vaccineDays > 1 ? ` · ${inDays(vaccineDays)}` : ""}` : "Registre as doses da sua carteira"}</Text>
+    </View>
+    <View style={styles.circleSmall}><MaterialCommunityIcons name="chevron-right" size={19} color={colors.text} /></View>
+  </TouchableOpacity>;
+  const modeRow = <TouchableOpacity accessibilityRole="button" style={[styles.rowCard, desktop && styles.fill]}
+    accessibilityLabel="Modo consulta: o que mudou desde a última consulta" onPress={() => signedIn ? navigation.navigate("ConsultationMode") : needLogin()}>
+    <View style={[styles.rowIcon, { backgroundColor: `${tint.appointment}22` }]}><MaterialCommunityIcons name="stethoscope" size={23} color={tint.appointment} /></View>
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <Text style={styles.rowTitle}>Modo consulta</Text>
+      <Text style={styles.rowSub} numberOfLines={2}>{appointment && appointmentDays <= 7 ? `Consulta ${inDays(appointmentDays)}: veja o que mudou desde a última` : "O que mudou desde a última consulta"}</Text>
+    </View>
+    <LinearGradient colors={[pal.deepB, pal.deepA]} style={styles.circleSmall}><MaterialCommunityIcons name="arrow-right" size={18} color="#FFFFFF" /></LinearGradient>
+  </TouchableOpacity>;
+
   return (
     <SafeAreaView style={[styles.safe, desktop && desktopPage]} edges={["top", "left", "right"]}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, desktop && desktopContent]}>
-        <LinearGradient colors={[colors.heroStart, colors.heroEnd]} start={{x:0,y:0}} end={{x:1,y:1}} style={[styles.homeHero, desktop && {borderRadius:28}]}>
-          <HeaderArtwork dark={isDark} active={focused} />
-          <View style={styles.brandRow}><View style={styles.brand}><LinearGradient colors={["#15B497", "#076457"]} style={styles.brandMark}><MaterialCommunityIcons name="pulse" size={23} color="white"/></LinearGradient><MedscanWordmark size={18} dark={colors.primary} light={colors.primaryMedium} /></View><TouchableOpacity accessibilityRole="button" accessibilityLabel="Notificações" onPress={()=>navigation.navigate("Notifications")} style={styles.bell}><MaterialCommunityIcons name="bell-outline" size={23} color={colors.primary}/></TouchableOpacity></View>
-          <Text style={styles.greeting}>{`Olá, ${firstName}`}</Text><Text style={styles.subtitle}>{welcomePhrase}</Text>
-          <View style={styles.healthBadge}><View style={styles.healthDot}/><Text style={styles.healthText}>Seu espaço de saúde</Text></View>
-        </LinearGradient>
-
-        <View style={styles.body}>
-          <DailyCarePanel navigation={navigation}/>
-          <View style={styles.sectionRow}><Text style={styles.sectionTitle}>Visão geral</Text><Text style={styles.link}>Hoje, {date}</Text></View>
-          <View style={desktop && styles.dashboardRow}>
-          <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("History")} activeOpacity={0.9} style={[styles.recordCard, desktop && { flex: 1 }]}>
-            <LinearGradient colors={isDark ? ["#064C40", "#092C2B"] : ["#07584F", "#09937B"]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFillObject}/>
-            <View pointerEvents="none" style={styles.cardHalo} />
-            <Text style={styles.eyebrow}>PRONTUÁRIO INTELIGENTE</Text>
-            <Text style={styles.cardTitle}>Seu histórico, mais claro.</Text>
-            <Text style={styles.cardCopy}>Relatos e exames organizados para acompanhar sua evolução.</Text>
-            <View style={styles.recordArt}><RecordArtwork active={focused}/></View>
-            <View style={styles.cta}><Text style={styles.ctaText}>Ver prontuário</Text><MaterialCommunityIcons name="arrow-top-right" size={18} color={colors.onCta} /></View>
-          </TouchableOpacity>
-          {desktop ? <View style={styles.desktopQuick}><Text style={styles.sectionTitle}>Como podemos ajudar?</Text><Text style={styles.metricNote}>Escolha por onde começar seu cuidado.</Text><ActionRow title="Conversar com a IA" subtitle="Conte o que está sentindo" icon="creation" onPress={() => navigation.navigate("Analyze", { type: "symptoms" })} /><ActionRow title="Adicionar exame" subtitle="Organize um novo documento" icon="file-plus-outline" color={colors.info} onPress={() => navigation.navigate("Analyze", { type: "exam" })} /></View> : null}
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, desktop && desktopContent, desktop && styles.desktopWidth]}>
+        {desktop ? <>
+          <View style={styles.desktopHead}>
+            <View style={{ flex: 1 }}>{greeting}</View>
+            <View style={styles.desktopAsk}>{ask}{bell}</View>
           </View>
-
-          <View style={styles.sectionRow}>
-            <Text style={styles.sectionTitle}>Sinais vitais</Text>
-            <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Vitals")}><Text style={styles.link}>Ver todos</Text></TouchableOpacity>
+          <View style={styles.row}>
+            <View style={{ flex: 7 }}>{hero}</View>
+            <View style={{ flex: 5 }}>{overview}</View>
           </View>
-          <View style={styles.grid}>
-            {homeVitals.map(id => {
-              const type = vitalType(id);
-              const accent = isDark ? type.darkColor : type.color;
-              const value = vitals ? formatVital(recordValue(vitals, type), type) : null;
-              return (
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel={value ? `${type.short}: ${value} ${type.unit}. Abrir histórico` : `${type.short}: sem registro. Registrar`} key={id} style={[styles.metric, desktop && { width: "23%" }]} onPress={() => navigation.navigate("Vitals", value ? { type: id } : { record: id })}>
-                <View style={styles.metricHeader}><View style={[styles.metricIcon,{backgroundColor:`${accent}18`}]}><MaterialCommunityIcons name={type.icon} size={20} color={accent} /></View><Text style={styles.metricLabel}>{type.short}</Text></View>
-                <View style={styles.metricReading}><Text style={[styles.metricValue, !value && { color: colors.textMuted }]}>{vitals == null ? "…" : value || "—"}</Text></View>
-                <Text style={[styles.metricUnit, !value && vitals != null && { color: colors.primary, fontWeight: "700" }]}>{value ? `${type.unit} · última medição` : vitals == null ? type.unit : "Sem registro · toque para registrar"}</Text>
-              </TouchableOpacity>
-            );})}
+          <View style={styles.row}>
+            <View style={{ flex: 3 }}>{appointmentTile}</View>
+            <View style={{ flex: 3 }}>{cycleTile}</View>
+            <View style={{ flex: 6 }}>{quick}</View>
           </View>
-
-          {!desktop ? <>
-          <Text style={styles.sectionTitle}>Acesso rápido</Text>
-          <View style={styles.actions}>
-            <ActionRow title="Conversar com a IA" subtitle="Entenda seus sintomas com mais contexto" icon="creation" onPress={() => navigation.navigate("Analyze", { type: "symptoms" })} />
-            <ActionRow title="Adicionar exame" subtitle="Envie uma imagem do seu documento" icon="file-plus-outline" color={colors.info} onPress={() => navigation.navigate("Analyze", { type: "exam" })} />
-            <ActionRow title="Modo consulta" subtitle="O que mudou desde a última consulta" icon="stethoscope" onPress={() => navigation.navigate("ConsultationMode")} />
+          <View style={styles.row}>
+            <View style={{ flex: 7 }}>{recordCard}</View>
+            <View style={{ flex: 5, gap: 18 }}>{vaccineRow}{modeRow}</View>
           </View>
-          </> : null}
-          {desktop ? <View style={styles.footer}><MaterialCommunityIcons name="shield-check-outline" size={16} color={colors.textMuted} /><Text style={styles.footerText}>Informação para cuidar melhor de você.</Text></View> : null}
-        </View>
+        </> : <>
+          <View style={styles.topBar}>{avatar}{bell}</View>
+          {greeting}
+          {ask}
+          {hero}
+          {overview}
+          <View style={styles.pair}><View style={{ flex: 1 }}>{appointmentTile}</View><View style={{ flex: 1 }}>{cycleTile}</View></View>
+          {quick}
+          {recordCard}
+          {vaccineRow}
+          {modeRow}
+        </>}
       </ScrollView>
       <BottomTab navigation={navigation} active="Home" />
     </SafeAreaView>
   );
 }
 
-const createStyles = (colors) => StyleSheet.create({
-  homeHero: { padding:24, paddingBottom:28, borderBottomLeftRadius:32, borderBottomRightRadius:32, overflow:"hidden" },
-  brandRow: { flexDirection:"row", alignItems:"center", justifyContent:"space-between", marginBottom:27 },
-  brand: { flexDirection:"row", alignItems:"center", gap:10 },
-  brandMark: { width:40, height:40, borderRadius:13, alignItems:"center", justifyContent:"center" },
-  bell: { width:42, height:42, borderRadius:16, backgroundColor:colors.surface, alignItems:"center", justifyContent:"center" },
-  greeting: { fontFamily, fontSize:29, fontWeight:"700", letterSpacing:-1, color:colors.text },
-  subtitle: { fontFamily, color:colors.text, opacity:0.8, fontSize:14, marginTop:6 },
-  healthBadge: { flexDirection:"row", gap:7, alignItems:"center", alignSelf:"flex-start", backgroundColor:colors.primaryLight, paddingVertical:8, paddingHorizontal:12, borderRadius:20, marginTop:20 },
-  healthDot: { width:7, height:7, borderRadius:4, backgroundColor:colors.primaryMedium },
-  healthText: { fontFamily, fontSize:12, color:colors.primary, fontWeight:"500" },
-  recordArt: { position:"absolute", right:-12, bottom:0 },
-  metricReading: { flexDirection:"row", alignItems:"center" },
-  dashboardRow: { flexDirection: "row", gap: 24, alignItems: "stretch" },
-  desktopQuick: { flex: 1, gap: 14, padding: 22, borderRadius: 24, backgroundColor: colors.surface },
+const soft = { shadowColor: "#10231F", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.06, shadowRadius: 22, elevation: 2 };
+const createStyles = colors => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { width: "100%", maxWidth: 720, alignSelf: "center", paddingBottom: 110 },
-  body: { padding: 20, gap: 17 },
-  sectionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 5, gap: 8 },
-  sectionTitle: { color: colors.text, fontFamily, fontSize: 16, fontWeight: "700", letterSpacing: -0.3 },
-  link: { color: colors.primary, fontFamily, fontSize: 11, fontWeight: "600", paddingVertical: 8 },
-  recordCard: { backgroundColor: colors.hero, borderRadius: 24, padding: 21, minHeight:238, overflow: "hidden", shadowColor: "#064D40", shadowOpacity: 0.15, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 3 },
-  cardHalo: { position: "absolute", right: -45, bottom: -90, width: 200, height: 200, borderRadius: 100, borderWidth: 24, borderColor: "#ffffff08", backgroundColor: "#ffffff04" },
-  eyebrow: { color: "#C1F0E4", fontFamily, fontSize: 10, fontWeight: "700", letterSpacing: 1.3 },
-  cardTitle: { color: "white", fontFamily, fontSize: 23, fontWeight: "700", marginTop: 14, letterSpacing: -0.6, paddingRight:70 },
-  cardCopy: { color: "#DBF7EF", fontFamily, fontSize: 13, lineHeight: 20, marginTop: 9, paddingRight:95 },
-  cta: { alignSelf: "flex-start", backgroundColor: colors.cta, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, marginTop: 18 },
-  ctaText: { color: colors.onCta, fontFamily, fontSize: 12, fontWeight: "700" },
-  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 12 },
-  metric: { width: "48%", flexGrow: 1, backgroundColor: colors.surface, borderRadius: 20, padding: 14, shadowColor:"#075E52", shadowOpacity:.035, shadowRadius:12, shadowOffset:{width:0,height:5}, elevation:1 },
-  metricHeader: { flexDirection: "row", alignItems: "center", gap: 7 },
-  metricIcon: { width: 27, height: 27, borderRadius: 8, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center" },
-  metricLabel: { color: colors.textMuted, fontFamily, fontSize: 12 },
-  metricValue: { color: colors.text, fontFamily, fontSize: 25, fontWeight: "700", marginTop: 11 },
-  metricUnit: { color: colors.textMuted, fontFamily, fontSize: 10, marginTop: 3 },
-  metricNote: { color: colors.textMuted, fontFamily, fontSize: 11, lineHeight: 17, marginTop: -7 },
-  actions: { gap: 10 },
-  footer: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 8 },
-  footerText: { color: colors.textMuted, fontFamily, fontSize: 11 }
+  content: { width: "100%", maxWidth: 520, alignSelf: "center", paddingHorizontal: 18, paddingTop: 10, paddingBottom: 124, gap: 12 },
+  desktopWidth: { maxWidth: 1160, paddingTop: 34, gap: 18 },
+  fill: { flex: 1 },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 },
+  avatarRing: { width: 46, height: 46, borderRadius: 23, padding: 2 },
+  avatarInner: { flex: 1, borderRadius: 21, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
+  avatarText: { fontFamily, fontSize: 15, fontWeight: "600", color: colors.primary, letterSpacing: 0.3 },
+  circleButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", ...soft },
+  hi: { fontFamily, fontSize: 14, color: colors.textMuted, marginTop: 6 },
+  name: { fontFamily, fontSize: 27, fontWeight: "600", letterSpacing: -0.6, color: colors.text },
+  nameDesktop: { fontSize: 34, letterSpacing: -1 },
+  desktopHead: { flexDirection: "row", alignItems: "flex-end", gap: 24 },
+  desktopAsk: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
+  ask: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4, paddingLeft: 16, paddingRight: 7, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.surface, ...soft },
+  askText: { flex: 1, fontFamily, fontSize: 14.5, color: colors.textMuted },
+  askGo: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  row: { flexDirection: "row", gap: 18, alignItems: "stretch" },
+  pair: { flexDirection: "row", gap: 12 },
+
+  hero: { borderRadius: 28, padding: 20, minHeight: 178, overflow: "hidden", shadowColor: "#0A2722", shadowOffset: { width: 0, height: 16 }, shadowOpacity: 0.22, shadowRadius: 30, elevation: 6 },
+  heroDesktop: { flex: 1, minHeight: 236, padding: 26 },
+  heroGlow: { position: "absolute", right: -80, top: -110, width: 300, height: 300, borderRadius: 150, opacity: 0.55 },
+  heroShine: { position: "absolute", left: 0, right: 0, top: 0, height: 70, backgroundColor: "rgba(255,255,255,0.05)" },
+  heroArt: { position: "absolute", right: -10, top: 12 },
+  heroArtDesktop: { right: 14, top: 18 },
+  heroLoading: { alignItems: "center", justifyContent: "center", paddingVertical: 40, gap: 10 },
+  heroLabel: { fontFamily, fontSize: 13, fontWeight: "500", color: "rgba(255,255,255,0.72)" },
+  heroTitle: { fontFamily, fontSize: 22, fontWeight: "600", letterSpacing: -0.4, color: "#FFFFFF", marginTop: 8, paddingRight: 110 },
+  heroTime: { fontFamily, fontSize: 46, fontWeight: "600", letterSpacing: -1.5, color: "#FFFFFF", marginTop: 8, lineHeight: 50 },
+  heroTimeDesktop: { fontSize: 58, lineHeight: 62 },
+  heroText: { paddingRight: 120 },
+  heroMed: { fontFamily, fontSize: 16, fontWeight: "600", color: "#FFFFFF", marginTop: 8 },
+  heroSub: { fontFamily, fontSize: 13, lineHeight: 18, color: "rgba(255,255,255,0.72)", marginTop: 2 },
+  heroNote: { fontFamily, fontSize: 12, fontWeight: "600", color: "#FFE3B0", marginTop: 8 },
+  heroActions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16 },
+  pillWhite: { flexDirection: "row", alignItems: "center", gap: 7, height: 42, paddingHorizontal: 17, borderRadius: 999, backgroundColor: "#FFFFFF" },
+  pillWhiteText: { fontFamily, fontSize: 14, fontWeight: "600", color: "#0A2722" },
+  pillGlass: { flexDirection: "row", alignItems: "center", height: 42, paddingHorizontal: 16, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.13)" },
+  pillGlassText: { fontFamily, fontSize: 14, fontWeight: "600", color: "#FFFFFF" },
+
+  overview: { borderRadius: 26, padding: 16, ...soft },
+  overviewTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  cardTitle: { fontFamily, fontSize: 15, fontWeight: "600", color: colors.text },
+  chip: { flexDirection: "row", alignItems: "center", gap: 2, paddingLeft: 11, paddingRight: 6, height: 30, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.55)" },
+  chipText: { fontFamily, fontSize: 12, fontWeight: "500" },
+  cols: { flexDirection: "row", marginTop: 14 },
+  col: { flex: 1, minWidth: 0, paddingHorizontal: 12 },
+  colLine: { borderLeftWidth: 1 },
+  colKey: { fontFamily, fontSize: 12, opacity: 0.72 },
+  colValue: { fontFamily, fontSize: 23, fontWeight: "600", letterSpacing: -0.6, marginTop: 8 },
+  colUnitRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 2 },
+  colUnit: { fontFamily, fontSize: 11.5, opacity: 0.7 },
+
+  card: { backgroundColor: colors.surface, borderRadius: 26, padding: 16, ...soft },
+  tile: { minHeight: 170 },
+  tileHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  badge: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  tileLabel: { fontFamily, fontSize: 13, fontWeight: "600", color: colors.text },
+  tileBig: { fontFamily, fontSize: 34, fontWeight: "600", letterSpacing: -1, color: colors.text, marginTop: "auto", lineHeight: 38 },
+  tileUnit: { fontFamily, fontSize: 13, fontWeight: "500", letterSpacing: 0, color: colors.textMuted },
+  tileTitle: { fontFamily, fontSize: 14, fontWeight: "600", color: colors.text, marginTop: 6 },
+  tileCaption: { fontFamily, fontSize: 12.5, lineHeight: 17, color: colors.textMuted, marginTop: 1 },
+  tileAction: { fontFamily, fontSize: 13, fontWeight: "600", color: colors.primary, marginTop: 4 },
+  ringSmall: { fontFamily, fontSize: 9, fontWeight: "700", color: colors.textMuted },
+  ringNumber: { fontFamily, fontSize: 19, fontWeight: "700", color: colors.text, lineHeight: 22 },
+
+  quick: { paddingBottom: 18 },
+  quickRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 14 },
+  quickItem: { flex: 1, alignItems: "center", gap: 8 },
+  quickCircle: { width: 54, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border },
+  quickLabel: { fontFamily, fontSize: 12, fontWeight: "500", color: colors.text },
+
+  record: { minHeight: 206, borderRadius: 26, padding: 18, paddingBottom: 62, overflow: "hidden" },
+  recordDesktop: { flex: 1, minHeight: 240, padding: 24 },
+  recordGlow: { position: "absolute", right: -40, top: -60, width: 240, height: 240, borderRadius: 120, backgroundColor: "#2FA88C", opacity: 0.35 },
+  recordTitle: { fontFamily, fontSize: 21, fontWeight: "600", letterSpacing: -0.4, color: "#FFFFFF", marginTop: 8, paddingRight: 120 },
+  recordTitleDesktop: { fontSize: 26, paddingRight: 260 },
+  recordCopy: { fontFamily, fontSize: 13, lineHeight: 18, color: "rgba(255,255,255,0.75)", marginTop: 6, paddingRight: 130 },
+  recordArt: { position: "absolute", right: 14, bottom: 4 },
+  recordArtDesktop: { right: 60, bottom: 10, transform: [{ scale: 1.25 }] },
+  recordCta: { position: "absolute", left: 18, bottom: 16, flexDirection: "row", alignItems: "center", gap: 10 },
+  recordCtaText: { fontFamily, fontSize: 14, fontWeight: "600", color: "#FFFFFF" },
+  recordArrow: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+
+  rowCard: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: 26, overflow: "hidden", backgroundColor: colors.surface, ...soft },
+  rowIcon: { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border },
+  rowTitle: { fontFamily, fontSize: 15, fontWeight: "600", color: colors.text },
+  rowSub: { fontFamily, fontSize: 12.5, lineHeight: 17, color: colors.textMuted, marginTop: 1 },
+  circleSmall: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, ...soft }
 });

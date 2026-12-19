@@ -79,3 +79,34 @@ export function HeaderArtwork({ dark, active = true, compact = false }) {
     <Svg width="100%" height="100%" viewBox="0 0 210 230"><Circle cx="130" cy="102" r="91" fill={dark?'#0B6F5E':'#B6E9DB'}/><Circle cx="90" cy="203" r="89" fill={dark?'#105549':'#82CDB8'} opacity=".6"/><G transform={`translate(0 ${lift}) rotate(${14 + sway * 6} 135 133)`}><Rect x="89" y="54" width="105" height="123" rx="22" fill={dark?'#186354':'#E2F8F0'} stroke={dark?'#387F71':'#FFFFFF'} strokeWidth="2"/><Path d="M129 81 H150 V102 H171 V123 H150 V144 H129 V123 H108 V102 H129 Z" fill={dark?'#78CCB3':'#8ACEBA'} opacity=".7"/></G></Svg>
   </View>;
 }
+
+// Floating medicine capsule for the "next medicine" card (decorative only).
+export function CapsuleArtwork({ active = true, size = 1 }) {
+  const focused = useIsFocused();
+  const phase = useDemoMotion(active && focused, 6000);
+  const lift = -6 * (1 - Math.cos(phase * Math.PI * 2)) / 2;
+  const tilt = -2 * Math.sin(phase * Math.PI * 2);
+  const id = `cap${useId().replace(/:/g, '')}`;
+  return <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 170 * size, height: 150 * size }}>
+    <Svg width="100%" height="100%" viewBox="0 0 200 175">
+      <Defs>
+        <LinearGradient id={`${id}a`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#FFFFFF"/><Stop offset=".55" stopColor="#E4ECE9"/><Stop offset="1" stopColor="#B9C9C3"/></LinearGradient>
+        <LinearGradient id={`${id}b`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#7FE3C6"/><Stop offset=".5" stopColor="#1EA584"/><Stop offset="1" stopColor="#0C5E4E"/></LinearGradient>
+        <LinearGradient id={`${id}t`} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#FFFFFF"/><Stop offset=".7" stopColor="#DCE7E3"/><Stop offset="1" stopColor="#A9BDB6"/></LinearGradient>
+      </Defs>
+      <Circle cx="110" cy="80" r="78" fill="#5FE0BE" opacity=".10"/>
+      <G transform={`translate(0 ${lift}) rotate(${-32 + tilt} 110 70)`}>
+        <Rect x="44" y="48" width="132" height="46" rx="23" fill={`url(#${id}b)`}/>
+        <Path d="M67 48 h43 v46 h-43 a23 23 0 0 1 0 -46z" fill={`url(#${id}a)`}/>
+        <Rect x="58" y="54" width="104" height="7" rx="3.5" fill="#FFFFFF" opacity=".55"/>
+      </G>
+      <G transform={`translate(40 ${108 + lift * .5})`}>
+        <Circle cx="26" cy="22" r="22" fill={`url(#${id}t)`}/>
+        <Path d="M10 22 h32" stroke="#9FB5AE" strokeWidth="2.5" strokeLinecap="round"/>
+      </G>
+      <G transform={`translate(150 ${118 - lift * .5}) rotate(18)`}>
+        <Rect x="0" y="0" width="34" height="14" rx="7" fill={`url(#${id}b)`}/><Rect x="0" y="0" width="17" height="14" rx="7" fill={`url(#${id}a)`}/>
+      </G>
+    </Svg>
+  </View>;
+}
