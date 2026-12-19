@@ -1,549 +1,248 @@
-import { useAppTheme } from "../context/ThemeContext";
-import { useDesktop, desktopPage, desktopContent } from "../utils/responsive";
-import React from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+// Monitorar: the main measurement in a dark hero card with its chart, every
+// vital sign as a tile with a sparkline, alerts, the people you follow and
+// devices. Only real records are shown; empty tiles invite a first entry.
+import React, { useCallback, useMemo, useState } from "react";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useFocusEffect } from "@react-navigation/native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Circle, Defs, LinearGradient as SvgLinear, Path, Polyline, Stop } from "react-native-svg";
 import BottomTab from "../components/BottomTab";
-import Card from "../components/Card";
-import DeviceCard from "../components/DeviceCard";
-import HealthCard from "../components/HealthCard";
-import { HeaderArtwork } from "../components/HomeArtwork";
+import { CircleButton, HeroBackground, PALETTE, PageHeader, RoundIcon, SectionTitle, Sparkline, heroShadow, softShadow } from "../components/IosKit";
+import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
-import { fontFamily, radius, shadows } from "../constants/theme";
-import MedscanWordmark from "../components/MedscanWordmark";
+import { useAppTheme } from "../context/ThemeContext";
+import { fontFamily } from "../constants/theme";
+import { useDesktop, desktopPage } from "../utils/responsive";
 import { findMonitoredPerson } from "../utils/monitoredPeople";
-import { VITAL_TYPES, formatVital, recordValue } from "../utils/vitalTypes";
+import { VITAL_TYPES, formatVital, recordValue, vitalHistory } from "../utils/vitalTypes";
+import { initials, measuredAgo, sparkValues } from "../utils/homeOverview";
+import { areaPath, changeLabel, chartPoints, chartScale } from "../utils/vitalChart";
 import useMonitoringData from "../utils/useMonitoringData";
+
+const RANGES = [[7, "7d"], [30, "30d"], [90, "90d"]];
+const DEVICE_ICONS = { wearable: "watch-variant", oximeter: "pulse", glucose: "water", "blood-pressure": "heart-pulse", pressure: "heart-pulse" };
+const hour = time => new Date(time).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+function BigChart({ series, colors: lineColors }) {
+  const [width, setWidth] = useState(0);
+  const height = 120;
+  const scale = chartScale(series);
+  const lines = series.map(values => chartPoints(values, width, height, scale));
+  const main = lines[0] || [];
+  const id = React.useId().replace(/:/g, "");
+  return <View style={{ height, marginTop: 14 }} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    {main.length ? <Svg width={width} height={height}>
+      <Defs><SvgLinear id={`a${id}`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#7FE3C6" stopOpacity="0.42" /><Stop offset="1" stopColor="#7FE3C6" stopOpacity="0" /></SvgLinear></Defs>
+      {[0.25, 0.5, 0.75].map(level => <Path key={level} d={`M0 ${height * level} H${width}`} stroke="rgba(255,255,255,0.08)" strokeWidth={1} />)}
+      <Path d={areaPath(main, height)} fill={`url(#a${id})`} />
+      {lines.slice(1).map((points, index) => points.length ? <Polyline key={index} points={points.map(point => `${point.x},${point.y}`).join(" ")} fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth={2} strokeDasharray="1 5" strokeLinecap="round" /> : null)}
+      <Polyline points={main.map(point => `${point.x},${point.y}`).join(" ")} fill="none" stroke={lineColors[0]} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx={main[main.length - 1].x - 4} cy={main[main.length - 1].y} r={10} fill="#FFFFFF" opacity={0.2} />
+      <Circle cx={main[main.length - 1].x - 4} cy={main[main.length - 1].y} r={5} fill="#FFFFFF" />
+    </Svg> : <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><Text style={{ fontFamily, fontSize: 13, color: "rgba(255,255,255,0.7)", textAlign: "center" }}>Registre mais uma medição para ver o gráfico.</Text></View>}
+  </View>;
+}
 
 export default function MonitoringScreen({ navigation }) {
   const { colors, styles, isDark } = useAppTheme(createStyles);
+  const pal = isDark ? PALETTE.dark : PALETTE.light;
   const desktop = useDesktop();
-  const { user } = useAuth();
+  const { width } = useWindowDimensions();
+  const wide = desktop && width >= 1360;
+  const { user, token } = useAuth();
   const { monitoring, devices, devicesError, people, selectedPersonId, showPeopleMenu, setShowPeopleMenu, selectPerson } = useMonitoringData(user);
+  const [records, setRecords] = useState(null);
+  const [range, setRange] = useState(30);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    if (!token) { setRecords([]); return () => { active = false; }; }
+    api.get(`/monitoring/history?personId=${encodeURIComponent(selectedPersonId)}`)
+      .then(response => active && setRecords(Array.isArray(response.data?.records) ? response.data.records : []))
+      .catch(() => active && setRecords([]));
+    return () => { active = false; };
+  }, [selectedPersonId, token]));
 
   const selectedPerson = findMonitoredPerson(selectedPersonId, people);
-  const vitals = monitoring.vitals || {};
+  const latest = monitoring.vitals || {};
   const alerts = monitoring.alerts || [];
-  const hasVitals = VITAL_TYPES.some(type => recordValue(vitals, type));
-  const statusLabel = hasVitals ? "Medições registradas" : "Nenhuma medição registrada";
+  const histories = useMemo(() => Object.fromEntries(VITAL_TYPES.map(type => [type.id, vitalHistory(records || [], type)])), [records]);
+  const tiles = VITAL_TYPES.map(type => {
+    const history = histories[type.id];
+    const value = history[0]?.value || recordValue(latest, type);
+    return { type, history, value, time: history[0]?.time };
+  });
+  const heroType = VITAL_TYPES.find(type => type.id === "bloodPressure" && histories[type.id].length) || VITAL_TYPES.find(type => histories[type.id].length) || VITAL_TYPES[0];
+  const heroHistory = histories[heroType.id];
+  const heroRange = vitalHistory(records || [], heroType, range);
+  const series = heroType.fields.map(field => heroRange.map(item => item.value[field.key]).filter(Number.isFinite).reverse());
+  const heroValue = heroHistory[0]?.value || recordValue(latest, heroType);
+  const heroChange = changeLabel(heroHistory, heroType.fields[0].key, heroType.unit);
+  const isSelf = selectedPersonId === "self";
+  const personLabel = isSelf ? "Você" : String(selectedPerson.name || "").split(" ")[0];
+  const openVital = type => navigation.navigate("Vitals", { personId: selectedPersonId, type: type.id });
 
-  return (
-    <SafeAreaView style={[styles.safe, desktop && desktopPage]}>
-      <ScrollView contentContainerStyle={[styles.content, desktop && desktopContent]} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={[colors.heroStart, colors.heroEnd]} start={{x:0,y:0}} end={{x:1,y:1}} style={[styles.monitorHero, desktop && {borderRadius:28}]}>
-          <HeaderArtwork dark={isDark} />
-          <View style={styles.brandRow}>
-            <View style={styles.brand}>
-              <LinearGradient colors={["#15B497", "#076457"]} style={styles.brandMark}>
-                <MaterialCommunityIcons name="pulse" size={23} color="white"/>
-              </LinearGradient>
-              <MedscanWordmark size={18} dark={colors.primary} light={colors.primaryMedium} />
-            </View>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Notificações" onPress={() => navigation.navigate("Notifications")} style={styles.bell}>
-              <MaterialCommunityIcons name="bell-outline" size={23} color={colors.primary}/>
-            </TouchableOpacity>
-          </View>
-          <Text style={styles.heroTitle}>Monitoramento</Text>
-          <Text style={styles.heroSubtitle}>Acompanhe sinais vitais, alertas e dispositivos em um só lugar</Text>
-          <View style={styles.heroBadge}>
-            <View style={styles.heroDot}/>
-            <Text style={styles.heroBadgeText}>{statusLabel}</Text>
-          </View>
-        </LinearGradient>
-        <View style={styles.body}>
+  const hero = <View style={[styles.hero, heroShadow]}>
+    <HeroBackground pal={pal} />
+    <View style={styles.heroTop}>
+      <View style={styles.heroLabelRow}><MaterialCommunityIcons name={heroType.icon} size={15} color="rgba(255,255,255,0.75)" /><Text style={styles.heroLabel}>{heroType.title}</Text></View>
+      {heroHistory.length ? <View style={styles.range}>{RANGES.map(([days, label]) => <TouchableOpacity key={days} accessibilityRole="button" accessibilityState={{ selected: range === days }} accessibilityLabel={`Últimos ${days} dias`} onPress={() => setRange(days)} style={[styles.rangeItem, range === days && styles.rangeOn]}><Text style={[styles.rangeText, range === days && styles.rangeTextOn]}>{label}</Text></TouchableOpacity>)}</View> : null}
+    </View>
+    {records === null && token ? <ActivityIndicator color="#FFFFFF" style={{ paddingVertical: 40 }} /> : heroValue ? <>
+      <Text style={styles.big}>{formatVital(heroValue, heroType)}<Text style={styles.bigUnit}> {heroType.unit}</Text></Text>
+      {heroHistory[0] ? <View style={styles.delta}><Text style={styles.deltaText}>{[heroChange, `${measuredAgo(heroHistory[0].time)} ${hour(heroHistory[0].time)}`].filter(Boolean).join(" · ")}</Text></View> : null}
+      <BigChart series={series} colors={["#9FF0D6"]} />
+    </> : <>
+      <Text style={styles.heroEmptyTitle}>{token ? "Nenhuma medição ainda" : "Entre para ver suas medições"}</Text>
+      <Text style={styles.heroEmptyText}>{token ? "Registre pressão, pulso, peso e outros sinais. O gráfico aparece aqui." : "Seus sinais vitais ficam salvos na sua conta."}</Text>
+    </>}
+    <View style={styles.heroActions}>
+      <TouchableOpacity accessibilityRole="button" onPress={() => token ? navigation.navigate("Vitals", { personId: selectedPersonId, type: heroType.id }) : navigation.navigate("Login", { returnToPrevious: true })} style={styles.pillWhite}><MaterialCommunityIcons name={token ? "plus" : "login"} size={17} color="#0A2722" /><Text style={styles.pillWhiteText}>{token ? "Registrar medição" : "Entrar"}</Text></TouchableOpacity>
+      {heroHistory.length ? <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Care", { section: "chart", personId: selectedPersonId, revision: Date.now() })} style={styles.pillGlass}><Text style={styles.pillGlassText}>Histórico</Text></TouchableOpacity> : null}
+    </View>
+  </View>;
 
-        <View style={styles.personArea}>
-          <Card style={styles.personCard}>
-            <View style={styles.personMain}>
-              <View style={styles.avatar}>
-                <MaterialCommunityIcons name={selectedPerson.icon} size={50} color={colors.primary} />
-              </View>
-              <View style={styles.personCopy}>
-                <Text style={styles.personName} numberOfLines={2}>{selectedPerson.name}</Text>
-                <Text style={styles.personMeta} numberOfLines={2}>
-                  {selectedPerson.age != null ? `${selectedPerson.age} anos | ` : ""}{selectedPerson.relation}
-                </Text>
-                <View style={styles.statusBadge}>
-                  <View style={styles.statusDot} />
-                  <Text style={styles.statusText}>{hasVitals ? monitoring.monitoredPerson?.status || statusLabel : statusLabel}</Text>
-                </View>
-              </View>
-            </View>
-            <View style={styles.personActions}>
-              <TouchableOpacity style={styles.profileButton} activeOpacity={0.84} onPress={() => navigation.navigate("Profile")} accessibilityRole="button">
-                <MaterialCommunityIcons name="account-outline" size={18} color={colors.primary} />
-                <Text style={styles.profileButtonText}>Ver perfil</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.switchButton}
-                activeOpacity={0.84}
-                onPress={() => setShowPeopleMenu((current) => !current)}
-              >
-                <MaterialCommunityIcons
-                  name={showPeopleMenu ? "chevron-up" : "chevron-down"}
-                  size={26}
-                  color={colors.primary}
-                />
-              </TouchableOpacity>
-            </View>
-          </Card>
+  const vitalGrid = <View style={styles.grid}>{tiles.filter(tile => tile.type.id !== heroType.id).map(({ type, history, value, time }) => {
+    const color = isDark ? type.darkColor : type.color;
+    return <TouchableOpacity key={type.id} accessibilityRole="button" accessibilityLabel={`${type.title}: ${value ? `${formatVital(value, type)} ${type.unit}` : "sem registro"}`} onPress={() => openVital(type)} style={[styles.card, styles.tile, { width: desktop && !wide ? "31.6%" : "48.3%" }]}>
+      <View style={styles.tileHead}><RoundIcon name={type.icon} color={color} size={32} iconSize={17} /><Text style={styles.tileLabel} numberOfLines={1}>{type.short}</Text></View>
+      {value ? <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>{formatVital(value, type)}<Text style={styles.tileUnit}> {type.unit}</Text></Text> : <Text style={[styles.tileValue, { color: colors.textMuted }]}>—</Text>}
+      {history.length > 1 ? <Sparkline values={sparkValues(history, type.fields[0].key)} color={color} height={26} /> : null}
+      <Text style={styles.tileSub} numberOfLines={1}>{time ? `${measuredAgo(time)}, ${hour(time)}` : "Toque para registrar"}</Text>
+    </TouchableOpacity>;
+  })}</View>;
 
-          {showPeopleMenu ? (
-            <Card style={styles.peopleMenu}>
-              <Text style={styles.menuTitle}>Trocar pessoa monitorada</Text>
-              {people.map((person) => {
-                const isCurrent = person.id === selectedPersonId;
+  const alertsBlock = <>
+    <SectionTitle title="Alertas e lembretes" colors={colors} first={wide} />
+    <View style={styles.list}>
+      {!alerts.length ? <View style={styles.item}><RoundIcon name="bell-check-outline" color={colors.primary} size={42} iconSize={20} /><View style={{ flex: 1 }}><Text style={styles.itemTitle}>Nenhum alerta agora</Text><Text style={styles.itemSub}>Seus alertas e lembretes aparecem aqui.</Text></View></View> : null}
+      {alerts.map((alert, index) => { const warn = alert.level === "Atencao" || alert.level === "Atenção"; return <View key={`${alert.title}-${index}`} style={styles.item}>
+        {index > 0 ? <View style={styles.divider} /> : null}
+        <RoundIcon name={warn ? "alert-outline" : "pill"} color={warn ? colors.alertText : colors.primary} size={42} iconSize={20} />
+        <View style={{ flex: 1, minWidth: 0 }}><Text style={styles.itemTitle}>{alert.title}</Text>{alert.description ? <Text style={styles.itemSub}>{alert.description}</Text> : null}</View>
+      </View>; })}
+    </View>
+  </>;
 
-                return (
-                  <TouchableOpacity
-                    key={person.id}
-                    style={[styles.personOption, isCurrent && styles.personOptionActive]}
-                    activeOpacity={0.84}
-                    onPress={() => selectPerson(person.id)}
-                  >
-                    <View style={styles.optionAvatar}>
-                      <MaterialCommunityIcons name={person.icon} size={28} color={colors.primary} />
-                    </View>
-                    <View style={styles.optionCopy}>
-                      <Text style={styles.optionName}>{person.name}</Text>
-                      <Text style={styles.optionAge}>{person.age} anos</Text>
-                    </View>
-                    {isCurrent ? (
-                      <View style={styles.currentBadge}>
-                        <Text style={styles.currentText}>Atual</Text>
-                      </View>
-                    ) : null}
-                  </TouchableOpacity>
-                );
-              })}
+  const peopleBlock = <>
+    <SectionTitle title="Pessoas" colors={colors} />
+    <View style={[styles.card, styles.people]}>
+      {people.map(person => { const current = person.id === selectedPersonId; return <TouchableOpacity key={person.id} accessibilityRole="button" accessibilityState={{ selected: current }} accessibilityLabel={`Ver medições de ${person.id === "self" ? "você" : person.name}`} onPress={() => selectPerson(person.id)} style={styles.person}>
+        <View style={[styles.ring, current && styles.ringOn]}><View style={[styles.avatarBig, { backgroundColor: current ? pal.deepA : colors.background }]}><Text style={[styles.avatarBigText, current && { color: "#BDF3E2" }]}>{initials(person.id === "self" ? user?.name || "Você" : person.name)}</Text></View></View>
+        <Text style={styles.personName} numberOfLines={1}>{person.id === "self" ? "Você" : String(person.name).split(" ")[0]}</Text>
+      </TouchableOpacity>; })}
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Adicionar familiar" onPress={() => navigation.navigate("Profile", { openFamilyForm: true })} style={styles.person}>
+        <View style={styles.ring}><View style={[styles.avatarBig, styles.addAvatar]}><MaterialCommunityIcons name="plus" size={24} color={colors.textMuted} /></View></View>
+        <Text style={styles.personName}>Adicionar</Text>
+      </TouchableOpacity>
+    </View>
+  </>;
 
-              <TouchableOpacity
-                style={styles.addPersonOption}
-                activeOpacity={0.84}
-                onPress={() => navigation.navigate("Profile", { openFamilyForm: true })}
-              >
-                <View style={styles.addPersonIcon}>
-                  <MaterialCommunityIcons name="plus" size={28} color={colors.primary} />
-                </View>
-                <View>
-                  <Text style={styles.addPersonTitle}>Adicionar pessoa</Text>
-                  <Text style={styles.addPersonSubtitle}>Monitorar novo familiar</Text>
-                </View>
-              </TouchableOpacity>
-            </Card>
-          ) : null}
-        </View>
+  const devicesBlock = <>
+    <SectionTitle title="Dispositivos" colors={colors} />
+    {devices.length ? <View style={styles.list}>{devices.map((device, index) => <View key={device._id || device.name} style={styles.item}>
+      {index > 0 ? <View style={styles.divider} /> : null}
+      <RoundIcon name={DEVICE_ICONS[device.type] || "devices"} color={colors.primary} size={42} iconSize={20} />
+      <View style={{ flex: 1, minWidth: 0 }}><Text style={styles.itemTitle} numberOfLines={1}>{device.name}</Text><Text style={styles.itemSub}>Conexão não verificada</Text></View>
+    </View>)}</View> : <View style={[styles.card, styles.device]}>
+      <View style={[styles.watch, { backgroundColor: pal.recA }]}><MaterialCommunityIcons name="watch-variant" size={30} color="#C8F5E6" /></View>
+      <View style={{ flex: 1 }}><Text style={styles.itemTitle}>Nenhum dispositivo</Text><Text style={styles.itemSub}>{devicesError || "A conexão com relógio e aparelhos chega em breve. Por enquanto, registre à mão."}</Text></View>
+    </View>}
+    {devices.length ? <Text style={styles.note}>A conexão e a bateria destes dispositivos não são verificadas pelo aplicativo.</Text> : null}
+  </>;
 
-        <View style={styles.sectionHeader}>
-          <View style={styles.sectionTitleRow}>
-            <MaterialCommunityIcons name="pulse" size={24} color={colors.primary} />
-            <Text style={styles.sectionTitle}>Sinais vitais</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.measureAction}
-            activeOpacity={0.86}
-            onPress={() => navigation.navigate("Vitals", { personId: selectedPersonId })}
-          >
-            <MaterialCommunityIcons name="plus" size={19} color={colors.primary} />
-            <Text style={styles.measureActionText}>Registrar medição</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.measureMeta}>
-          <Text style={styles.updated}>{statusLabel}</Text>
-          <MaterialCommunityIcons name="refresh" size={18} color={colors.textMuted} />
-        </View>
+  const main = <>
+    {hero}
+    <SectionTitle title="Seus sinais" action={token ? "Registrar" : null} onAction={() => navigation.navigate("Vitals", { personId: selectedPersonId })} colors={colors} />
+    {vitalGrid}
+  </>;
+  const side = <>{alertsBlock}{peopleBlock}{devicesBlock}</>;
 
-        <View style={styles.grid}>
-          {VITAL_TYPES.map(type => {
-            const value = formatVital(recordValue(vitals, type), type);
-            return <TouchableOpacity key={type.id} accessibilityRole="button" activeOpacity={0.86} style={{ flexBasis: "45%", flexGrow: 1, minWidth: 0 }} onPress={() => navigation.navigate("Vitals", value ? { personId: selectedPersonId, type: type.id } : { personId: selectedPersonId, record: type.id })}>
-              <HealthCard title={type.title} value={value ?? "—"} unit={value ? type.unit : "Toque para registrar"} icon={type.icon} color={isDark ? type.darkColor : type.color} status="Registrado" style={{ flexBasis: "auto", flexGrow: 1 }} />
-            </TouchableOpacity>;
-          })}
-        </View>
-
-        <View style={styles.sectionHeader}>
-          <View style={styles.sectionTitleRow}>
-            <MaterialCommunityIcons name="bell-outline" size={24} color={colors.primary} />
-            <Text style={styles.sectionTitle}>Alertas e lembretes</Text>
-          </View>
-          <Text style={styles.link}>Ver todos</Text>
-        </View>
-
-        <View style={styles.alertGrid}>
-          {!alerts.length ? <Card style={styles.alertCard}>
-            <View style={[styles.alertIcon, { backgroundColor: colors.primaryLight }]}><MaterialCommunityIcons name="bell-check-outline" size={26} color={colors.primary} /></View>
-            <View style={styles.alertCopy}><Text style={styles.alertTitle}>Nenhum alerta para exibir</Text><Text style={styles.alertDescription}>Seus alertas e lembretes aparecerão aqui.</Text></View>
-          </Card> : null}
-          {alerts.map((alert) => (
-            <Card key={alert.title} style={styles.alertCard}>
-              <View style={styles.alertIcon}>
-                <MaterialCommunityIcons
-                  name={alert.level === "Atencao" || alert.level === "Atenção" ? "alert" : "pill"}
-                  size={30}
-                  color={alert.level === "Atencao" || alert.level === "Atenção" ? colors.warning : colors.info}
-                />
-              </View>
-              <View style={styles.alertCopy}>
-                <Text style={styles.alertTitle}>{alert.title}</Text>
-                <Text style={styles.alertDescription}>{alert.description}</Text>
-              </View>
-              <MaterialCommunityIcons name="chevron-right" size={24} color={colors.primary} />
-            </Card>
-          ))}
-        </View>
-
-        <View style={styles.sectionHeader}>
-          <View style={styles.sectionTitleRow}>
-            <MaterialCommunityIcons name="devices" size={24} color={colors.primary} />
-            <Text style={styles.sectionTitle}>Dispositivos</Text>
-          </View>
-        </View>
-
-        <View style={styles.grid}>
-          {devices.map((device) => (
-            <DeviceCard key={device._id || device.name} device={device} />
-          ))}
-        </View>
-        <Text style={styles.addSubtitle}>{devicesError || (devices.length ? "A conexão e a bateria destes dispositivos não são verificadas pelo aplicativo." : "Nenhum dispositivo cadastrado. A conexão automática ainda não está disponível.")}</Text>
-
-        </View>
-      </ScrollView>
-      <BottomTab navigation={navigation} active="Monitoring" />
-    </SafeAreaView>
-  );
+  return <SafeAreaView style={[styles.safe, desktop && desktopPage]} edges={["top", "left", "right"]}>
+    <ScrollView contentContainerStyle={[styles.content, desktop && styles.contentDesktop, wide && styles.contentWide]} showsVerticalScrollIndicator={false}>
+      <PageHeader eyebrow="Sinais vitais e alertas" title="Monitorar" colors={colors} desktop={desktop} right={people.length > 1 ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Trocar pessoa monitorada" accessibilityState={{ expanded: showPeopleMenu }} onPress={() => setShowPeopleMenu(current => !current)} style={styles.who}>
+        <View style={styles.whoRing}><View style={styles.whoInner}><Text style={styles.whoInitials}>{initials(isSelf ? user?.name || "Você" : selectedPerson.name)}</Text></View></View>
+        <Text style={styles.whoName} numberOfLines={1}>{personLabel}</Text>
+        <MaterialCommunityIcons name={showPeopleMenu ? "chevron-up" : "chevron-down"} size={18} color={colors.text} />
+      </TouchableOpacity> : <CircleButton icon="bell-outline" label="Notificações" onPress={() => navigation.navigate("Notifications")} colors={colors} />} />
+      {showPeopleMenu ? <View style={styles.list}>{people.map((person, index) => { const current = person.id === selectedPersonId; return <TouchableOpacity key={person.id} accessibilityRole="button" onPress={() => selectPerson(person.id)} style={styles.item}>
+        {index > 0 ? <View style={styles.divider} /> : null}
+        <View style={[styles.avatarSmall, current && { backgroundColor: pal.deepA }]}><Text style={[styles.avatarSmallText, current && { color: "#BDF3E2" }]}>{initials(person.id === "self" ? user?.name || "Você" : person.name)}</Text></View>
+        <View style={{ flex: 1 }}><Text style={styles.itemTitle}>{person.id === "self" ? "Você" : person.name}</Text><Text style={styles.itemSub}>{person.age != null ? `${person.age} anos · ` : ""}{person.relation}</Text></View>
+        {current ? <MaterialCommunityIcons name="check" size={20} color={colors.primary} /> : null}
+      </TouchableOpacity>; })}</View> : null}
+      {wide ? <View style={styles.columns}>
+        <View style={[styles.column, { flex: 3 }]}>{main}</View>
+        <View style={[styles.column, { flex: 2 }]}>{side}</View>
+      </View> : <>{main}{side}</>}
+    </ScrollView>
+    <BottomTab navigation={navigation} active="Monitoring" />
+  </SafeAreaView>;
 }
 
-const createStyles = (colors) => StyleSheet.create({
-  monitorHero: { padding:24, paddingBottom:28, borderBottomLeftRadius:32, borderBottomRightRadius:32, overflow:"hidden" },
-  brandRow: { flexDirection:"row", alignItems:"center", justifyContent:"space-between", marginBottom:27 },
-  brand: { flexDirection:"row", alignItems:"center", gap:10 },
-  brandMark: { width:40, height:40, borderRadius:13, alignItems:"center", justifyContent:"center" },
-  bell: { width:42, height:42, borderRadius:16, backgroundColor:colors.surface, alignItems:"center", justifyContent:"center" },
-  heroTitle: { fontFamily, fontSize:29, fontWeight:"700", letterSpacing:-1, color:colors.text },
-  heroSubtitle: { fontFamily, color:colors.text, opacity:0.8, fontSize:14, lineHeight:21, marginTop:6, maxWidth:460 },
-  heroBadge: { flexDirection:"row", gap:7, alignItems:"center", alignSelf:"flex-start", backgroundColor:colors.primaryLight, paddingVertical:8, paddingHorizontal:12, borderRadius:20, marginTop:20 },
-  heroDot: { width:7, height:7, borderRadius:4, backgroundColor:colors.primaryMedium },
-  heroBadgeText: { fontFamily, fontSize:12, color:colors.primary, fontWeight:"500" },
-  safe: {
-    flex: 1,
-    backgroundColor: colors.background
-  },
-  content: { width: "100%", maxWidth: 720, alignSelf: "center", paddingBottom: 130 },
-  body: { padding: 20, gap: 17 },
-  personArea: {
-    position: "relative",
-    zIndex: 4
-  },
-  personCard: {
-    gap: 14,
-    borderRadius: 24,
-    padding: 20,
-    shadowColor: "#075E52",
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 2
-  },
-  personMain: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    width: "100%"
-  },
-  avatar: {
-    width: 72,
-    height: 72,
-    borderRadius: 22,
-    backgroundColor: colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  personCopy: {
-    flex: 1,
-    minWidth: 0
-  },
-  personName: {
-    color: colors.text,
-    fontFamily, fontSize: 20,
-    fontWeight: "700"
-  },
-  personMeta: {
-    color: colors.textMuted,
-    fontFamily, fontSize: 14,
-    fontWeight: "700",
-    marginTop: 4
-  },
-  statusBadge: {
-    marginTop: 10,
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    backgroundColor: colors.successLight,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 7
-  },
-  statusDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: colors.success
-  },
-  statusText: {
-    color: colors.successText,
-    fontWeight: "700"
-  },
-  personActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 10,
-    width: "100%",
-    flexWrap: "nowrap"
-  },
-  profileButton: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    flexShrink: 1,
-    minWidth: 112
-  },
-  profileButtonText: {
-    color: colors.primary,
-    fontWeight: "700",
-    fontFamily, fontSize: 13
-  },
-  switchButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.surface
-  },
-  peopleMenu: {
-    position: "absolute",
-    top: "100%",
-    right: 0,
-    width: 380,
-    maxWidth: "100%",
-    gap: 10,
-    zIndex: 10
-  },
-  menuTitle: {
-    color: colors.text,
-    fontFamily, fontSize: 16,
-    fontWeight: "700",
-    marginBottom: 2
-  },
-  personOption: {
-    minHeight: 64,
-    borderRadius: radius.md,
-    padding: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12
-  },
-  personOptionActive: {
-    backgroundColor: colors.primaryLight
-  },
-  optionAvatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  optionCopy: {
-    flex: 1
-  },
-  optionName: {
-    color: colors.text,
-    fontFamily, fontSize: 16,
-    fontWeight: "700"
-  },
-  optionAge: {
-    marginTop: 2,
-    color: colors.textMuted,
-    fontFamily, fontSize: 13,
-    fontWeight: "700"
-  },
-  currentBadge: {
-    borderRadius: 999,
-    backgroundColor: colors.successLight,
-    paddingHorizontal: 12,
-    paddingVertical: 7
-  },
-  currentText: {
-    color: colors.successText,
-    fontFamily, fontSize: 12,
-    fontWeight: "700"
-  },
-  addPersonOption: {
-    minHeight: 68,
-    borderRadius: radius.md,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    borderColor: colors.primaryMedium,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 13
-  },
-  addPersonIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  addPersonTitle: {
-    color: colors.text,
-    fontFamily, fontSize: 16,
-    fontWeight: "700"
-  },
-  addPersonSubtitle: {
-    color: colors.textMuted,
-    fontFamily, fontSize: 13,
-    fontWeight: "700",
-    marginTop: 2
-  },
-  sectionHeader: {
-    marginTop: 4,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12
-  },
-  sectionTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    flexShrink: 1
-  },
-  sectionTitle: {
-    color: colors.text,
-    fontFamily, fontSize: 16,
-    fontWeight: "700",
-    letterSpacing: -0.3
-  },
-  updated: {
-    color: colors.textMuted,
-    fontFamily, fontSize: 11,
-    fontWeight: "600"
-  },
-  measureAction: {
-    minHeight: 38,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.primaryMedium,
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6
-  },
-  measureActionText: {
-    color: colors.primary,
-    fontFamily, fontSize: 12,
-    fontWeight: "800"
-  },
-  measureMeta: {
-    marginTop: -8,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 6
-  },
-  link: {
-    color: colors.primary,
-    fontFamily, fontSize: 11,
-    fontWeight: "600",
-    paddingVertical: 8
-  },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    gap: 12
-  },
-  alertGrid: {
-    gap: 12
-  },
-  alertCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    borderRadius: 20
-  },
-  alertIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: colors.warningLight,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  alertCopy: {
-    flex: 1
-  },
-  alertTitle: {
-    color: colors.text,
-    fontFamily, fontSize: 16,
-    fontWeight: "700"
-  },
-  alertDescription: {
-    marginTop: 3,
-    color: colors.textMuted,
-    fontFamily, fontSize: 13,
-    fontWeight: "700"
-  },
-  addDevice: {
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 13,
-    ...shadows.card
-  },
-  addIcon: {
-    width: 58,
-    height: 58,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    borderColor: colors.primaryMedium,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  addCopy: {
-    flex: 1
-  },
-  addTitle: {
-    color: colors.primary,
-    fontFamily, fontSize: 17,
-    fontWeight: "700"
-  },
-  addSubtitle: {
-    color: colors.textMuted,
-    marginTop: 3,
-    fontFamily, fontSize: 13,
-    fontWeight: "700"
-  }
+const createStyles = colors => StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.background },
+  content: { width: "100%", maxWidth: 520, alignSelf: "center", paddingHorizontal: 18, paddingTop: 10, paddingBottom: 124, gap: 12 },
+  contentDesktop: { maxWidth: 780, paddingTop: 34, paddingHorizontal: 32, paddingBottom: 48 },
+  contentWide: { maxWidth: 1160 },
+  columns: { flexDirection: "row", gap: 22, alignItems: "flex-start" },
+  column: { gap: 12, minWidth: 0 },
+
+  who: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, paddingLeft: 5, paddingRight: 12, borderRadius: 999, backgroundColor: colors.surface, maxWidth: 170, ...softShadow },
+  whoRing: { width: 34, height: 34, borderRadius: 17, padding: 2, backgroundColor: "#2FA88C" },
+  whoInner: { flex: 1, borderRadius: 15, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
+  whoInitials: { fontFamily, fontSize: 12, fontWeight: "700", color: colors.primary },
+  whoName: { fontFamily, fontSize: 14, fontWeight: "600", color: colors.text, flexShrink: 1 },
+
+  hero: { borderRadius: 28, padding: 20, overflow: "hidden" },
+  heroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  heroLabelRow: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
+  heroLabel: { fontFamily, fontSize: 13, fontWeight: "500", color: "rgba(255,255,255,0.75)", flexShrink: 1 },
+  range: { flexDirection: "row", backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 999, padding: 3 },
+  rangeItem: { paddingVertical: 5, paddingHorizontal: 10, borderRadius: 999 },
+  rangeOn: { backgroundColor: "#FFFFFF" },
+  rangeText: { fontFamily, fontSize: 12, fontWeight: "600", color: "rgba(255,255,255,0.75)" },
+  rangeTextOn: { color: "#0A2722" },
+  big: { fontFamily, fontSize: 46, fontWeight: "600", letterSpacing: -1.5, color: "#FFFFFF", marginTop: 12, lineHeight: 50 },
+  bigUnit: { fontSize: 15, fontWeight: "500", letterSpacing: 0, color: "rgba(255,255,255,0.7)" },
+  delta: { alignSelf: "flex-start", paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.13)", marginTop: 10 },
+  deltaText: { fontFamily, fontSize: 12.5, fontWeight: "600", color: "#FFFFFF" },
+  heroEmptyTitle: { fontFamily, fontSize: 22, fontWeight: "600", letterSpacing: -0.4, color: "#FFFFFF", marginTop: 14 },
+  heroEmptyText: { fontFamily, fontSize: 13.5, lineHeight: 19, color: "rgba(255,255,255,0.75)", marginTop: 6, maxWidth: 360 },
+  heroActions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16 },
+  pillWhite: { flexDirection: "row", alignItems: "center", gap: 7, height: 42, paddingHorizontal: 17, borderRadius: 999, backgroundColor: "#FFFFFF" },
+  pillWhiteText: { fontFamily, fontSize: 14, fontWeight: "600", color: "#0A2722" },
+  pillGlass: { flexDirection: "row", alignItems: "center", height: 42, paddingHorizontal: 16, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.13)" },
+  pillGlassText: { fontFamily, fontSize: 14, fontWeight: "600", color: "#FFFFFF" },
+
+  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 },
+  card: { backgroundColor: colors.surface, borderRadius: 26, padding: 16, ...softShadow },
+  tile: { minHeight: 150, padding: 15 },
+  tileHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  tileLabel: { fontFamily, fontSize: 13, fontWeight: "600", color: colors.text, flexShrink: 1 },
+  tileValue: { fontFamily, fontSize: 27, fontWeight: "600", letterSpacing: -0.8, color: colors.text, marginTop: "auto", paddingTop: 14 },
+  tileUnit: { fontSize: 12.5, fontWeight: "500", letterSpacing: 0, color: colors.textMuted },
+  tileSub: { fontFamily, fontSize: 12.5, color: colors.textMuted, marginTop: 6 },
+
+  list: { backgroundColor: colors.surface, borderRadius: 22, overflow: "hidden", ...softShadow },
+  item: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 14, minHeight: 66 },
+  divider: { position: "absolute", top: 0, left: 70, right: 0, height: 1, backgroundColor: colors.border },
+  itemTitle: { fontFamily, fontSize: 14.5, fontWeight: "600", color: colors.text, lineHeight: 19 },
+  itemSub: { fontFamily, fontSize: 12.5, lineHeight: 17, color: colors.textMuted, marginTop: 1 },
+
+  people: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
+  person: { width: 66, alignItems: "center", gap: 7 },
+  ring: { width: 64, height: 64, borderRadius: 32, padding: 3, borderWidth: 2, borderColor: "transparent" },
+  ringOn: { borderColor: "#2FA88C" },
+  avatarBig: { flex: 1, borderRadius: 29, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border },
+  avatarBigText: { fontFamily, fontSize: 17, fontWeight: "700", color: colors.primary },
+  addAvatar: { borderStyle: "dashed", borderWidth: 1.5, borderColor: colors.textMuted },
+  personName: { fontFamily, fontSize: 12.5, fontWeight: "500", color: colors.text },
+  avatarSmall: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: colors.primaryLight },
+  avatarSmallText: { fontFamily, fontSize: 14, fontWeight: "700", color: colors.primary },
+
+  device: { flexDirection: "row", alignItems: "center", gap: 14 },
+  watch: { width: 56, height: 56, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  note: { fontFamily, fontSize: 12, lineHeight: 17, color: colors.textMuted, marginHorizontal: 6 }
 });
