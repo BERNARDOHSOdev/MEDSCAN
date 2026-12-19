@@ -1,7 +1,9 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { useAppTheme } from "../context/ThemeContext";
 import { useDesktop, desktopPage, desktopContent } from "../utils/responsive";
 import React, { useEffect, useState, useRef } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
@@ -9,22 +11,20 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import ActionRow from "../components/ActionRow";
 import BottomTab from "../components/BottomTab";
-import Button from "../components/Button";
-import BrandHero from "../components/BrandHero";
-import Input from "../components/Input";
-import MedicalNotice from "../components/MedicalNotice";
+import { CircleButton, RoundIcon } from "../components/IosKit";
 import AiConsentModal from "../components/AiConsentModal";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
-import { fontFamily, radius, shadows } from "../constants/theme";
+import { fontFamily } from "../constants/theme";
+import { nextChatStep, chatPatch, skipPatch, STEP_PROMPTS, STEP_CHIPS } from "../utils/analysisChat";
 import {
   DEFAULT_MONITORED_PERSON_ID,
   MONITORED_PERSON_STORAGE_KEY,
@@ -51,9 +51,15 @@ export default function AnalyzeScreen({ navigation, route }) {
   const owner = user?._id || user?.id;
   const draft = useAnalysisDraft(owner ? `analysis:${owner}:${personId}` : null, {
     symptoms: route.params?.initialSymptoms || "", selectedType: route.params?.type || "symptoms",
-    selectedImage: null, attachmentType: "image", duration: "", intensity: "", context: "", status: "editing"
+    selectedImage: null, attachmentType: "image", duration: "", intensity: "", context: "", skipped: [], status: "editing"
   });
   const { symptoms, selectedType, selectedImage, attachmentType, duration, intensity, context } = draft.value;
+  const step = nextChatStep(draft.value);
+  const [text, setText] = useState("");
+  const [attachMenu, setAttachMenu] = useState(false);
+  const scrollRef = useRef(null);
+  const person = findMonitoredPerson(personId, people);
+  const firstName = String(person.name || "").split(" ")[0];
   const change = field => value => { if (!loading) draft.update({ [field]: value, status: "editing" }); };
   const setSymptoms = change("symptoms"), setSelectedType = change("selectedType");
   const setDuration = change("duration"), setIntensity = change("intensity"), setContext = change("context");
@@ -71,18 +77,15 @@ export default function AnalyzeScreen({ navigation, route }) {
         const { data } = await api.get("/profile");
         const loaded = getMonitoredPeople(data.user || user, data.profile?.relatives || []);
         const requestedId = route.params?.monitoredPersonId || storedId || DEFAULT_MONITORED_PERSON_ID;
-        if (!loaded.some(person => person.id === requestedId)) {
-          const missingPerson = new Error("A pessoa deste relato não está mais no prontuário. Volte e selecione uma pessoa antes de continuar.");
-          missingPerson.code = "PERSON_NOT_FOUND";
-          throw missingPerson;
-        }
-        if (mounted) { setPeople(loaded); setPersonId(requestedId); setPeopleReady(true); }
+        // A stale stored person (e.g. a removed relative) falls back to the account owner.
+        const finalId = loaded.some(person => person.id === requestedId) ? requestedId : DEFAULT_MONITORED_PERSON_ID;
+        if (mounted) { setPeople(loaded); setPersonId(finalId); setPeopleReady(true); }
       } catch (error) {
         if (!mounted) return;
         if (error.response?.status === 401 || error.response?.status === 403) {
           setSessionExpired(true);
         } else {
-          setErrorMessage(error.code === "PERSON_NOT_FOUND" ? error.message : "Não foi possível carregar as pessoas do prontuário. Verifique sua conexão e reabra esta tela.");
+          setErrorMessage("Não foi possível carregar as pessoas do prontuário. Verifique sua conexão e reabra esta tela.");
         }
       }
     }
@@ -200,96 +203,116 @@ export default function AnalyzeScreen({ navigation, route }) {
     }
   }
 
+  const busy = loading || !draft.ready;
+  const hasDraft = Boolean(symptoms || selectedImage || duration || context || intensity);
+  function send(value) {
+    if (busy) return;
+    const patch = chatPatch(draft.value, value);
+    if (!patch) return;
+    setText("");
+    draft.update({ ...patch, status: "editing" });
+  }
+  function skip() {
+    const patch = skipPatch(draft.value);
+    if (patch && !busy) draft.update({ ...patch, status: "editing" });
+  }
+  async function restart() {
+    if (busy) return;
+    if (await draft.clear()) await releaseAttachment(selectedImage).catch(() => {});
+    setErrorMessage("");
+  }
+  function chooseAttachment(type) { setAttachMenu(false); pickImage(type); }
+
+  const bot = (key, children) => <View key={key} style={styles.botRow}><View style={styles.botAvatar}><MaterialCommunityIcons name="creation" size={15} color={colors.primary} /></View><View style={styles.botBubble}>{children}</View></View>;
+  const botText = (key, value) => bot(key, <Text style={styles.botText}>{value}</Text>);
+  const mine = (key, children) => <View key={key} style={styles.mineRow}><View style={styles.mineBubble}>{children}</View></View>;
+  const chip = (label, onPress, icon) => <TouchableOpacity key={label} accessibilityRole="button" onPress={onPress} disabled={busy} style={styles.chip}>{icon ? <MaterialCommunityIcons name={icon} size={16} color={colors.primary} style={{ marginRight: 6 }} /> : null}<Text style={styles.chipText}>{label}</Text></TouchableOpacity>;
+
+  const thread = [];
+  thread.push(botText("hello", `Oi! Eu sou o assistente de saúde do MEDSCAN. Vou ajudar com ${person.id === DEFAULT_MONITORED_PERSON_ID ? "você" : firstName}. Não substituo um profissional de saúde e, em caso de emergência, ligue 192.`));
+  thread.push(botText("describe", STEP_PROMPTS.describe));
+  if (selectedImage) thread.push(mine("image", <View><Image source={{ uri: selectedImage.uri }} style={styles.sentImage} /><Text style={styles.mineText}>{attachmentType === "exam" ? "Exame enviado" : "Imagem enviada"}</Text></View>));
+  if (symptoms) thread.push(mine("symptoms", <Text style={styles.mineText}>{symptoms}</Text>));
+  const answered = { duration, intensity, context };
+  ["duration", "intensity", "context"].forEach(name => {
+    const reached = step === name || step === "done" || ["duration", "intensity", "context"].indexOf(name) < ["duration", "intensity", "context"].indexOf(step);
+    if (!reached || (!symptoms && !selectedImage)) return;
+    thread.push(botText(`q-${name}`, STEP_PROMPTS[name]));
+    if (answered[name]) thread.push(mine(`a-${name}`, <Text style={styles.mineText}>{answered[name]}</Text>));
+    else if ((draft.value.skipped || []).includes(name)) thread.push(mine(`a-${name}`, <Text style={[styles.mineText, { opacity: 0.8 }]}>{name === "context" ? "Não, é isso" : "Prefiro pular"}</Text>));
+  });
+  if (step === "done") thread.push(botText("done", STEP_PROMPTS.done));
+  if (loading) thread.push(bot("typing", <View style={styles.typing}><ActivityIndicator size="small" color={colors.primary} /><Text style={styles.botText}>Preparando a orientação. Pode levar até dois minutos.</Text></View>));
+  if (draft.value.status === "interrupted" && !loading) thread.push(botText("interrupted", "A tentativa anterior não foi confirmada. Confira o prontuário antes de enviar de novo, para não duplicar o relato. Suas respostas foram mantidas."));
+  if (errorMessage) thread.push(<View key="err" style={styles.botRow}><View style={[styles.botBubble, { borderColor: colors.danger }]}><Text accessibilityRole="alert" style={[styles.botText, { color: colors.danger }]}>{errorMessage}</Text></View></View>);
+  if (needsLogin) thread.push(bot("login", <View style={{ gap: 10 }}><Text style={styles.botText}>{sessionExpired ? "Sua sessão acabou. Entre de novo e a conversa continua aqui." : "Entre na sua conta para receber a orientação. A conversa fica salva."}</Text><TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Login", { returnToPrevious: true })} style={styles.loginButton}><Text style={styles.loginButtonText}>Entrar na minha conta</Text></TouchableOpacity></View>));
+
+  const chips = [];
+  if (!loading && !needsLogin) {
+    if (step === "describe") { chips.push(chip("Enviar exame", () => pickImage("exam"), "file-document-outline")); chips.push(chip("Enviar imagem", () => pickImage("image"), "camera-outline")); }
+    if (STEP_CHIPS[step]) STEP_CHIPS[step].forEach(label => chips.push(chip(label, () => send(label))));
+    if (["duration", "intensity", "context"].includes(step)) chips.push(chip(step === "context" ? "Não, é isso" : "Pular", skip));
+    if (step === "done") chips.push(<TouchableOpacity key="go" accessibilityRole="button" onPress={handleAnalyze} disabled={busy || !peopleReady} style={[styles.chip, styles.chipGo, (!peopleReady || busy) && { opacity: 0.5 }]}><MaterialCommunityIcons name="creation" size={16} color="#FFFFFF" style={{ marginRight: 6 }} /><Text style={[styles.chipText, { color: "#FFFFFF" }]}>{draft.value.status === "interrupted" ? "Tentar novamente" : "Receber orientação"}</Text></TouchableOpacity>);
+  }
+
   return (
     <SafeAreaView style={[styles.safe, desktop && desktopPage]}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.flex}>
-        <ScrollView contentContainerStyle={[styles.content, desktop && desktopContent]} showsVerticalScrollIndicator={false}>
-          <BrandHero
-            title="Vamos entender melhor"
-            subtitle="Conte o que está acontecendo com você."
-            badge="Seu assistente de saúde"
-            onBack={() => navigation.goBack()}
-            onNotifications={() => navigation.navigate("Notifications")}
-          />
-          <View style={styles.body}>
-          <Text style={styles.previewText} accessibilityLiveRegion="polite">{!draft.ready ? "Recuperando rascunho…" : draft.notice || (owner ? "Seu rascunho fica neste dispositivo, separado por pessoa e conta." : "Entre para salvar o rascunho. Sem login, o texto permanece apenas nesta tela.")}</Text>
-          {draft.value.status === "interrupted" ? <Text style={styles.previewText}>A tentativa anterior não foi confirmada. Confira o prontuário antes de enviar novamente para evitar duplicar o relato. Seus campos e anexo foram mantidos.</Text> : null}
-          {draft.ready && !loading && (symptoms || selectedImage || duration || context || intensity) ? <Button title="Descartar rascunho" variant="outline" onPress={async () => { if (await draft.clear()) await releaseAttachment(selectedImage).catch(() => {}); }} /> : null}
-          <View pointerEvents={loading || !draft.ready ? "none" : "auto"} style={{ gap: 17 }}>
-          <Text style={styles.fieldLabel}>Para quem é esta orientação?</Text>
-          <View style={styles.intensityRow}>
-            {people.map(person => <TouchableOpacity key={person.id} accessibilityRole="button" accessibilityState={{ selected: person.id === personId }} disabled={loading || Boolean(route.params?.monitoredPersonId)} onPress={() => setPersonId(person.id)} style={[styles.intensityChip, person.id === personId && styles.intensityActive]}><Text style={{ fontFamily, color: person.id === personId ? colors.white : colors.primary }}>{person.name}</Text></TouchableOpacity>)}
-          </View>
-
-          <Text style={styles.sectionTitle}>Enviar para análise</Text>
-          <View style={styles.options}>
-            <ActionRow
-              title="Enviar exame"
-              subtitle="Laboratoriais, sangue, urina, etc."
-              icon="file-document-outline"
-              color={colors.primary}
-              selected={selectedType === "exam"}
-              onPress={() => pickImage("exam")}
-            />
-            <ActionRow
-              title="Enviar imagem"
-              subtitle="Pele, lesões, radiografias, etc."
-              icon="camera-outline"
-              color={colors.primary}
-              selected={selectedType === "image"}
-              onPress={() => pickImage("image")}
-            />
-          </View>
-
-          {selectedImage ? (
-            <View style={styles.previewRow}>
-              <Image source={{ uri: selectedImage.uri }} style={styles.preview} />
-              <View style={styles.previewCopy}>
-                <Text style={styles.previewTitle}>Arquivo selecionado</Text>
-                <Text style={styles.previewText} numberOfLines={2}>
-                  {selectedImage.fileName || "Imagem pronta para analise"}
-                </Text>
+        <View style={[styles.column, desktop && { maxWidth: 720 }]}>
+          <View style={styles.header}>
+            <CircleButton icon="arrow-left" label="Voltar" colors={colors} onPress={() => navigation.goBack()} />
+            <View style={styles.contact}>
+              <LinearGradient colors={["#2FA88C", "#0F6B5A"]} style={styles.contactAvatar}><MaterialCommunityIcons name="creation" size={22} color="#FFFFFF" /></LinearGradient>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.contactName} numberOfLines={1}>Assistente MEDSCAN</Text>
+                <Text style={styles.contactSub} numberOfLines={1}>{!peopleReady && !needsLogin ? "Carregando…" : `Conversando sobre ${person.id === DEFAULT_MONITORED_PERSON_ID ? "você" : person.name}`}</Text>
               </View>
-              <TouchableOpacity onPress={async () => { if (await draft.update({ selectedImage: null })) await releaseAttachment(selectedImage).catch(() => {}); }} style={styles.removeButton}>
-                <MaterialCommunityIcons name="close" size={22} color={colors.textMuted} />
-              </TouchableOpacity>
+            </View>
+            {hasDraft ? <CircleButton icon="restart" label="Recomeçar conversa" colors={colors} onPress={restart} /> : null}
+          </View>
+          {people.length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.peopleScroll} contentContainerStyle={styles.peopleRow}>
+              {people.map(item => {
+                const active = item.id === personId;
+                const locked = loading || Boolean(route.params?.monitoredPersonId);
+                return <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityLabel={`Conversar sobre ${item.name}`} accessibilityState={{ selected: active, disabled: locked && !active }} disabled={locked} onPress={() => setPersonId(item.id)} style={[styles.personPill, active && styles.personPillActive, locked && !active && { opacity: 0.45 }]}>
+                  <View style={[styles.personDot, active && { backgroundColor: "rgba(255,255,255,0.22)" }]}><Text style={[styles.personInitial, active && { color: "#FFFFFF" }]}>{String(item.name || "?").charAt(0).toUpperCase()}</Text></View>
+                  <Text style={[styles.personName, active && { color: "#FFFFFF" }]} numberOfLines={1}>{item.id === DEFAULT_MONITORED_PERSON_ID ? "Eu" : String(item.name).split(" ")[0]}</Text>
+                </TouchableOpacity>;
+              })}
+            </ScrollView>
+          ) : null}
+          <ScrollView ref={scrollRef} style={styles.flex} contentContainerStyle={styles.thread} showsVerticalScrollIndicator={false} onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}>
+            <Text style={styles.stamp}>{!draft.ready ? "Recuperando conversa…" : draft.notice && /recuperado/i.test(draft.notice) ? "Conversa recuperada deste dispositivo" : "Hoje"}</Text>
+            {thread}
+          </ScrollView>
+          {chips.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipRow} keyboardShouldPersistTaps="handled">{chips}</ScrollView> : null}
+          {attachMenu ? (
+            <View style={styles.attachMenu}>
+              <TouchableOpacity accessibilityRole="button" onPress={() => chooseAttachment("exam")} style={styles.attachItem}><RoundIcon name="file-document-outline" color={colors.primary} size={36} /><Text style={styles.attachText}>Enviar exame</Text></TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" onPress={() => chooseAttachment("image")} style={styles.attachItem}><RoundIcon name="camera-outline" color={colors.primary} size={36} /><Text style={styles.attachText}>Enviar imagem</Text></TouchableOpacity>
             </View>
           ) : null}
-
-          <Input
-              editable={!loading && draft.ready}
-              label="O que você está sentindo?"
-              icon="stethoscope"
+          <View style={styles.composer}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Anexar exame ou imagem" disabled={busy} onPress={() => setAttachMenu(v => !v)} style={styles.clip}>
+              <MaterialCommunityIcons name={attachMenu ? "close" : "paperclip"} size={22} color={colors.primary} />
+            </TouchableOpacity>
+            <TextInput
+              style={styles.input}
+              value={text}
+              onChangeText={setText}
+              editable={!busy}
               multiline
-              value={symptoms}
-              onChangeText={setSymptoms}
-              placeholder="Descreva sintomas, duração, intensidade e qualquer informação relevante."
-          />
-
-          <Input editable={!loading && draft.ready} label="Há quanto tempo? (opcional)" value={duration} onChangeText={setDuration} placeholder="Ex.: começou ontem, está piorando hoje" />
-          <Text style={styles.fieldLabel}>Como está a intensidade? (opcional)</Text>
-          <View style={styles.intensityRow}>
-            {["Leve", "Moderada", "Intensa"].map(value => (
-              <TouchableOpacity key={value} accessibilityRole="button" accessibilityState={{ selected: intensity === value }} onPress={() => setIntensity(intensity === value ? "" : value)} style={[styles.intensityChip, intensity === value && styles.intensityActive]}>
-                <Text style={{ color: intensity === value ? colors.white : colors.primary }}>{value}</Text>
-              </TouchableOpacity>
-            ))}
+              placeholder={step === "describe" ? "Descreva o que está sentindo" : step === "done" ? "Acrescentar algo…" : "Escreva sua resposta"}
+              placeholderTextColor={colors.textMuted}
+              onSubmitEditing={() => send(text)}
+              blurOnSubmit={false}
+            />
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Enviar mensagem" disabled={busy || !text.trim()} onPress={() => send(text)} style={[styles.sendButton, (busy || !text.trim()) && { opacity: 0.4 }]}>
+              <MaterialCommunityIcons name="arrow-up" size={22} color="#FFFFFF" />
+            </TouchableOpacity>
           </View>
-          <Input editable={!loading && draft.ready} label="Algo mais que precisamos saber? (opcional)" multiline value={context} onChangeText={setContext} placeholder="Idade da pessoa, doenças, medicamentos, alergias, gestação ou o que melhora/piora." />
-          </View>
-          {errorMessage ? <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text> : null}
-          {needsLogin ? (
-            <View style={styles.loginNotice}>
-              <Text style={styles.loginTitle}>{sessionExpired ? "Entre novamente para continuar" : "Entre para receber sua orientação"}</Text>
-              <Text style={styles.loginCopy}>Seu relato continuará aqui depois do login.</Text>
-              <Button title="Entrar na minha conta" onPress={() => navigation.navigate("Login", { returnToPrevious: true })} />
-            </View>
-          ) : <Button title={draft.value.status === "interrupted" ? "Tentar novamente" : "Receber orientação"} icon="creation" onPress={handleAnalyze} loading={loading || bootstrapping} disabled={!peopleReady || !draft.ready} />}
-          {loading ? <Text style={styles.previewText}>Estamos preparando sua orientação. Se a IA estiver ocupada, tentaremos novamente automaticamente. Isso pode levar até dois minutos.</Text> : null}
-
-          <MedicalNotice title="Importante" />
-          </View>
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
       <BottomTab navigation={navigation} active="Analyze" />
       <AiConsentModal visible={consentVisible} onClose={() => setConsentVisible(false)} onAccept={() => { setConsentVisible(false); setTimeout(handleAnalyze, 0); }} />
@@ -298,74 +321,44 @@ export default function AnalyzeScreen({ navigation, route }) {
 }
 
 const createStyles = (colors) => StyleSheet.create({
-  loginNotice: { backgroundColor: colors.primaryLight, borderRadius: 20, padding: 18, gap: 12 },
-  loginTitle: { color: colors.primary, fontFamily, fontSize: 16, fontWeight: "600" },
-  loginCopy: { color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 20 },
-  fieldLabel: { color: colors.text, fontFamily, fontSize: 14, fontWeight: "600" },
-  intensityRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  intensityChip: { padding: 13, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  intensityActive: { backgroundColor: colors.hero },
-  error: { color: colors.danger, lineHeight: 22 },
-  safe: {
-    flex: 1,
-    backgroundColor: colors.background
-  },
-  flex: {
-    flex: 1
-  },
-  content: {
-    width: "100%",
-    maxWidth: 720,
-    alignSelf: "center",
-    paddingBottom: 130,
-    gap: 0
-  },
-  body: { padding: 20, gap: 17 },
-  sectionTitle: {
-    color: colors.text,
-    fontFamily, fontSize: 16,
-    fontWeight: "700",
-    letterSpacing: 0
-  },
-  options: {
-    gap: 10
-  },
-  previewRow: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    ...shadows.card
-  },
-  preview: {
-    width: 68,
-    height: 68,
-    borderRadius: 16,
-    backgroundColor: colors.primaryLight
-  },
-  previewCopy: {
-    flex: 1,
-    minWidth: 0
-  },
-  previewTitle: {
-    color: colors.text,
-    fontFamily, fontSize: 16,
-    fontWeight: "700"
-  },
-  previewText: {
-    marginTop: 3,
-    color: colors.textMuted,
-    fontFamily, fontSize: 14,
-    fontWeight: "600"
-  },
-  removeButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.background
-  }
+  safe: { flex: 1, backgroundColor: colors.background },
+  flex: { flex: 1 },
+  column: { flex: 1, width: "100%", maxWidth: 720, alignSelf: "center", paddingBottom: 96 },
+  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
+  contact: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minWidth: 0 },
+  contactAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  contactName: { color: colors.text, fontFamily, fontSize: 17, fontWeight: "700" },
+  contactSub: { color: colors.textMuted, fontFamily, fontSize: 13, marginTop: 1 },
+  peopleScroll: { flexGrow: 0, maxHeight: 52 },
+  peopleRow: { paddingHorizontal: 16, paddingBottom: 10, gap: 8, alignItems: "center" },
+  personPill: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6, paddingLeft: 6, paddingRight: 14, borderRadius: 999, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  personPillActive: { backgroundColor: colors.hero, borderColor: colors.hero },
+  personDot: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center" },
+  personInitial: { color: colors.primary, fontFamily, fontSize: 13, fontWeight: "700" },
+  personName: { color: colors.text, fontFamily, fontSize: 14, fontWeight: "600", maxWidth: 110 },
+  thread: { paddingHorizontal: 16, paddingVertical: 8, gap: 10 },
+  stamp: { alignSelf: "center", color: colors.textMuted, fontFamily, fontSize: 12, fontWeight: "600", marginBottom: 4 },
+  botRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, maxWidth: "88%" },
+  botAvatar: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center" },
+  botBubble: { flexShrink: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 20, borderBottomLeftRadius: 6, paddingHorizontal: 14, paddingVertical: 11 },
+  botText: { color: colors.text, fontFamily, fontSize: 15, lineHeight: 22 },
+  mineRow: { alignItems: "flex-end" },
+  mineBubble: { maxWidth: "82%", backgroundColor: colors.hero, borderRadius: 20, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 11 },
+  mineText: { color: "#FFFFFF", fontFamily, fontSize: 15, lineHeight: 22 },
+  sentImage: { width: 200, height: 150, borderRadius: 14, marginBottom: 8, backgroundColor: colors.primaryLight },
+  typing: { flexDirection: "row", alignItems: "center", gap: 10 },
+  loginButton: { backgroundColor: colors.hero, borderRadius: 14, paddingVertical: 12, alignItems: "center" },
+  loginButtonText: { color: "#FFFFFF", fontFamily, fontSize: 15, fontWeight: "700" },
+  chipScroll: { flexGrow: 0, maxHeight: 56 },
+  chipRow: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, alignItems: "center" },
+  chip: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface },
+  chipGo: { backgroundColor: colors.hero, borderColor: colors.hero },
+  chipText: { color: colors.primary, fontFamily, fontSize: 14, fontWeight: "700" },
+  attachMenu: { marginHorizontal: 16, marginBottom: 8, padding: 8, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, gap: 2, alignSelf: "flex-start" },
+  attachItem: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, paddingHorizontal: 8, paddingRight: 18 },
+  attachText: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
+  composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginHorizontal: 12, marginBottom: 8, padding: 6, borderRadius: 28, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  clip: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  input: { flex: 1, minHeight: 40, maxHeight: 120, paddingVertical: 9, paddingHorizontal: 4, color: colors.text, fontFamily, fontSize: 16, outlineStyle: "none" },
+  sendButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.hero, alignItems: "center", justifyContent: "center" }
 });
