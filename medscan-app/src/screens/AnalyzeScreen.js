@@ -25,6 +25,9 @@ import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { fontFamily } from "../constants/theme";
 import { nextChatStep, chatPatch, skipPatch, STEP_PROMPTS, STEP_CHIPS } from "../utils/analysisChat";
+import { attachmentsFromRecords, vitalPrompt } from "../utils/chatVitals";
+import { vitalType } from "../utils/vitalTypes";
+import { Sparkline } from "../components/IosKit";
 import {
   DEFAULT_MONITORED_PERSON_ID,
   MONITORED_PERSON_STORAGE_KEY,
@@ -51,9 +54,10 @@ export default function AnalyzeScreen({ navigation, route }) {
   const owner = user?._id || user?.id;
   const draft = useAnalysisDraft(owner ? `analysis:${owner}:${personId}` : null, {
     symptoms: route.params?.initialSymptoms || "", selectedType: route.params?.type || "symptoms",
-    selectedImage: null, attachmentType: "image", duration: "", intensity: "", context: "", skipped: [], status: "editing"
+    selectedImage: null, attachmentType: "image", duration: "", intensity: "", context: "", skipped: [], vital: null, status: "editing"
   });
-  const { symptoms, selectedType, selectedImage, attachmentType, duration, intensity, context } = draft.value;
+  const { symptoms, selectedType, selectedImage, attachmentType, duration, intensity, context, vital } = draft.value;
+  const [vitalOptions, setVitalOptions] = useState([]);
   const step = nextChatStep(draft.value);
   const [text, setText] = useState("");
   const [attachMenu, setAttachMenu] = useState(false);
@@ -92,6 +96,15 @@ export default function AnalyzeScreen({ navigation, route }) {
     loadPeople();
     return () => { mounted = false; };
   }, [user, token, bootstrapping, route.params?.monitoredPersonId, route.params?.revision]);
+  useEffect(() => {
+    let active = true;
+    setVitalOptions([]);
+    if (bootstrapping || !token) return undefined;
+    api.get(`/monitoring/history?personId=${encodeURIComponent(personId)}`)
+      .then(response => { if (active) setVitalOptions(attachmentsFromRecords(Array.isArray(response.data?.records) ? response.data.records : [])); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [personId, token, bootstrapping]);
   async function pickImage(type) {
     if (loading || !draft.ready) return;
     setSelectedType(type);
@@ -137,7 +150,7 @@ export default function AnalyzeScreen({ navigation, route }) {
 
   const [consentVisible, setConsentVisible] = useState(false);
   async function handleAnalyze() {
-    if (!symptoms.trim() && !selectedImage) {
+    if (!symptoms.trim() && !selectedImage && !vital) {
       setErrorMessage("Descreva os sintomas ou selecione uma imagem para análise.");
       return;
     }
@@ -154,7 +167,7 @@ export default function AnalyzeScreen({ navigation, route }) {
       const monitoredPerson = findMonitoredPerson(personId, people);
       await setStoredItem(MONITORED_PERSON_STORAGE_KEY, monitoredPerson.id);
 
-      formData.append("symptoms", [symptoms.trim(), duration && `Duração: ${duration}`, intensity && `Intensidade: ${intensity}`, context && `Contexto adicional: ${context}`].filter(Boolean).join("\n"));
+      formData.append("symptoms", [symptoms.trim() || (vital ? "Quero entender este resultado." : ""), vitalPrompt(vital), duration && `Duração: ${duration}`, intensity && `Intensidade: ${intensity}`, context && `Contexto adicional: ${context}`].filter(Boolean).join("\n"));
       formData.append("type", selectedImage ? attachmentType : "symptoms");
       formData.append("monitoredPersonId", monitoredPerson.id);
       formData.append("monitoredPersonName", monitoredPerson.name);
@@ -204,7 +217,8 @@ export default function AnalyzeScreen({ navigation, route }) {
   }
 
   const busy = loading || !draft.ready;
-  const hasDraft = Boolean(symptoms || selectedImage || duration || context || intensity);
+  const hasDraft = Boolean(symptoms || selectedImage || duration || context || intensity || vital);
+  const intensityOptions = [["Leve", "#4CAF7A"], ["Moderada", "#E0A93A"], ["Intensa", "#D9534F"]];
   function send(value) {
     if (busy) return;
     const patch = chatPatch(draft.value, value);
@@ -221,22 +235,54 @@ export default function AnalyzeScreen({ navigation, route }) {
     if (await draft.clear()) await releaseAttachment(selectedImage).catch(() => {});
     setErrorMessage("");
   }
+  const whenLabel = time => { const days = Math.floor((Date.now() - time) / 86400000); return days <= 0 ? "hoje" : days === 1 ? "ontem" : `há ${days} dias`; };
   function chooseAttachment(type) { setAttachMenu(false); pickImage(type); }
 
-  const bot = (key, children) => <View key={key} style={styles.botRow}><View style={styles.botAvatar}><MaterialCommunityIcons name="creation" size={15} color={colors.primary} /></View><View style={styles.botBubble}>{children}</View></View>;
+  const bot = (key, children) => <View key={key} style={styles.botRow}><View style={styles.botAvatar}><MaterialCommunityIcons name="stethoscope" size={15} color={colors.primary} /></View><View style={styles.botBubble}>{children}</View></View>;
   const botText = (key, value) => bot(key, <Text style={styles.botText}>{value}</Text>);
   const mine = (key, children) => <View key={key} style={styles.mineRow}><View style={styles.mineBubble}>{children}</View></View>;
   const chip = (label, onPress, icon) => <TouchableOpacity key={label} accessibilityRole="button" onPress={onPress} disabled={busy} style={styles.chip}>{icon ? <MaterialCommunityIcons name={icon} size={16} color={colors.primary} style={{ marginRight: 6 }} /> : null}<Text style={styles.chipText}>{label}</Text></TouchableOpacity>;
 
   const thread = [];
-  thread.push(botText("hello", `Oi! Eu sou o assistente de saúde do MEDSCAN. Vou ajudar com ${person.id === DEFAULT_MONITORED_PERSON_ID ? "você" : firstName}. Não substituo um profissional de saúde e, em caso de emergência, ligue 192.`));
-  thread.push(botText("describe", STEP_PROMPTS.describe));
+  thread.push(botText("hello", `Oi${user?.name ? `, ${String(user.name).split(" ")[0]}` : ""}! ${person.id === DEFAULT_MONITORED_PERSON_ID ? "Como você está?" : `Vamos olhar a saúde de ${firstName}.`} Escolha como quer começar ou me conte aqui embaixo.`));
+  if (step === "describe") {
+    thread.push(<View key="cards" style={styles.cards}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Enviar exame" disabled={busy} onPress={() => pickImage("exam")} style={styles.startCard}>
+        <RoundIcon name="file-document-outline" color="#2E987E" size={42} />
+        <View><Text style={styles.startTitle}>Enviar exame</Text><Text style={styles.startSub}>Sangue, urina, laudos</Text></View>
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Enviar imagem" disabled={busy} onPress={() => pickImage("image")} style={styles.startCard}>
+        <RoundIcon name="camera-outline" color="#C4833F" size={42} />
+        <View><Text style={styles.startTitle}>Enviar imagem</Text><Text style={styles.startSub}>Pele, lesões, raio-x</Text></View>
+      </TouchableOpacity>
+    </View>);
+    if (vitalOptions.length) {
+      thread.push(<Text key="vlabel" style={styles.sectionLabel}>Ou pergunte sobre um sinal seu</Text>);
+      thread.push(<ScrollView key="vitals" horizontal showsHorizontalScrollIndicator={false} style={styles.vitalScroll} contentContainerStyle={styles.vitalRow}>
+        {vitalOptions.map(item => {
+          const type = vitalType(item.typeId);
+          return <TouchableOpacity key={item.typeId} accessibilityRole="button" accessibilityLabel={`Perguntar sobre ${item.title}`} disabled={busy} onPress={() => draft.update({ vital: item, status: "editing" })} style={styles.vitalTile}>
+            <View style={styles.vitalHead}><MaterialCommunityIcons name={type?.icon || "heart-pulse"} size={15} color={type?.color || colors.primary} /><Text style={styles.vitalName}>{item.short}</Text></View>
+            <Text style={styles.vitalValue}>{item.value}<Text style={styles.vitalUnit}> {item.unit}</Text></Text>
+            <Text style={styles.vitalWhen}>{whenLabel(item.time)}</Text>
+          </TouchableOpacity>;
+        })}
+      </ScrollView>);
+    }
+  }
   if (selectedImage) thread.push(mine("image", <View><Image source={{ uri: selectedImage.uri }} style={styles.sentImage} /><Text style={styles.mineText}>{attachmentType === "exam" ? "Exame enviado" : "Imagem enviada"}</Text></View>));
-  if (symptoms) thread.push(mine("symptoms", <Text style={styles.mineText}>{symptoms}</Text>));
-  const answered = { duration, intensity, context };
-  ["duration", "intensity", "context"].forEach(name => {
-    const reached = step === name || step === "done" || ["duration", "intensity", "context"].indexOf(name) < ["duration", "intensity", "context"].indexOf(step);
-    if (!reached || (!symptoms && !selectedImage)) return;
+  if (vital || symptoms) thread.push(mine("symptoms", <View>
+    {vital ? <View style={[styles.attach, symptoms ? { marginBottom: 8 } : null]}>
+      <Text style={styles.attachLabel}>{vital.title} · {whenLabel(vital.time)}</Text>
+      <Text style={styles.attachValue}>{vital.value} {vital.unit}</Text>
+      {vital.series?.length > 1 ? <Sparkline values={vital.series} color="#FFFFFF" height={26} marginTop={6} /> : null}
+    </View> : null}
+    {symptoms ? <Text style={styles.mineText}>{symptoms}</Text> : <Text style={styles.mineText}>Quero entender este resultado.</Text>}
+  </View>));
+  const answered = { duration, context };
+  ["duration", "context"].forEach(name => {
+    const reached = step === name || step === "done" || ["duration", "context"].indexOf(name) < ["duration", "context"].indexOf(step);
+    if (!reached || step === "describe") return;
     thread.push(botText(`q-${name}`, STEP_PROMPTS[name]));
     if (answered[name]) thread.push(mine(`a-${name}`, <Text style={styles.mineText}>{answered[name]}</Text>));
     else if ((draft.value.skipped || []).includes(name)) thread.push(mine(`a-${name}`, <Text style={[styles.mineText, { opacity: 0.8 }]}>{name === "context" ? "Não, é isso" : "Prefiro pular"}</Text>));
@@ -249,9 +295,8 @@ export default function AnalyzeScreen({ navigation, route }) {
 
   const chips = [];
   if (!loading && !needsLogin) {
-    if (step === "describe") { chips.push(chip("Enviar exame", () => pickImage("exam"), "file-document-outline")); chips.push(chip("Enviar imagem", () => pickImage("image"), "camera-outline")); }
     if (STEP_CHIPS[step]) STEP_CHIPS[step].forEach(label => chips.push(chip(label, () => send(label))));
-    if (["duration", "intensity", "context"].includes(step)) chips.push(chip(step === "context" ? "Não, é isso" : "Pular", skip));
+    if (["duration", "context"].includes(step)) chips.push(chip(step === "context" ? "Não, é isso" : "Pular", skip));
     if (step === "done") chips.push(<TouchableOpacity key="go" accessibilityRole="button" onPress={handleAnalyze} disabled={busy || !peopleReady} style={[styles.chip, styles.chipGo, (!peopleReady || busy) && { opacity: 0.5 }]}><MaterialCommunityIcons name="creation" size={16} color="#FFFFFF" style={{ marginRight: 6 }} /><Text style={[styles.chipText, { color: "#FFFFFF" }]}>{draft.value.status === "interrupted" ? "Tentar novamente" : "Receber orientação"}</Text></TouchableOpacity>);
   }
 
@@ -262,7 +307,7 @@ export default function AnalyzeScreen({ navigation, route }) {
           <View style={styles.header}>
             <CircleButton icon="arrow-left" label="Voltar" colors={colors} onPress={() => navigation.goBack()} />
             <View style={styles.contact}>
-              <LinearGradient colors={["#2FA88C", "#0F6B5A"]} style={styles.contactAvatar}><MaterialCommunityIcons name="creation" size={22} color="#FFFFFF" /></LinearGradient>
+              <LinearGradient colors={["#2FA88C", "#0F6B5A"]} style={styles.contactAvatar}><MaterialCommunityIcons name="stethoscope" size={22} color="#FFFFFF" /></LinearGradient>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.contactName} numberOfLines={1}>Assistente MEDSCAN</Text>
                 <Text style={styles.contactSub} numberOfLines={1}>{!peopleReady && !needsLogin ? "Carregando…" : `Conversando sobre ${person.id === DEFAULT_MONITORED_PERSON_ID ? "você" : person.name}`}</Text>
@@ -293,6 +338,20 @@ export default function AnalyzeScreen({ navigation, route }) {
               <TouchableOpacity accessibilityRole="button" onPress={() => chooseAttachment("image")} style={styles.attachItem}><RoundIcon name="camera-outline" color={colors.primary} size={36} /><Text style={styles.attachText}>Enviar imagem</Text></TouchableOpacity>
             </View>
           ) : null}
+          {!needsLogin ? <View style={styles.intensityBox}>
+            <View style={styles.intensityHead}>
+              <Text style={styles.intensityTitle}>Como está a intensidade?</Text>
+              {intensity ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Limpar intensidade" disabled={busy} onPress={() => setIntensity("")} style={styles.clear}><MaterialCommunityIcons name="close" size={14} color={colors.textMuted} /></TouchableOpacity> : <Text style={styles.optional}>opcional</Text>}
+            </View>
+            <View style={styles.seg}>
+              {intensityOptions.map(([label, dot]) => {
+                const on = intensity === label;
+                return <TouchableOpacity key={label} accessibilityRole="button" accessibilityState={{ selected: on }} disabled={busy} onPress={() => setIntensity(on ? "" : label)} style={[styles.segItem, on && styles.segOn]}>
+                  <View style={[styles.segDot, { backgroundColor: on ? "#FFFFFF" : dot }]} /><Text style={[styles.segText, on && { color: "#FFFFFF" }]}>{label}</Text>
+                </TouchableOpacity>;
+              })}
+            </View>
+          </View> : null}
           <View style={styles.composer}>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Anexar exame ou imagem" disabled={busy} onPress={() => setAttachMenu(v => !v)} style={styles.clip}>
               <MaterialCommunityIcons name={attachMenu ? "close" : "paperclip"} size={22} color={colors.primary} />
@@ -349,6 +408,32 @@ const createStyles = (colors) => StyleSheet.create({
   typing: { flexDirection: "row", alignItems: "center", gap: 10 },
   loginButton: { backgroundColor: colors.hero, borderRadius: 14, paddingVertical: 12, alignItems: "center" },
   loginButtonText: { color: "#FFFFFF", fontFamily, fontSize: 15, fontWeight: "700" },
+  cards: { flexDirection: "row", gap: 10, marginLeft: 36 },
+  startCard: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 20, padding: 14, gap: 12 },
+  startTitle: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "700" },
+  startSub: { color: colors.textMuted, fontFamily, fontSize: 12, marginTop: 2 },
+  sectionLabel: { marginLeft: 36, marginTop: 4, color: colors.textMuted, fontFamily, fontSize: 12, fontWeight: "700", letterSpacing: 0.4, textTransform: "uppercase" },
+  vitalScroll: { flexGrow: 0, marginLeft: 36, marginRight: -16 },
+  vitalRow: { gap: 8, paddingRight: 16 },
+  vitalTile: { minWidth: 112, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12 },
+  vitalHead: { flexDirection: "row", alignItems: "center", gap: 5 },
+  vitalName: { color: colors.textMuted, fontFamily, fontSize: 12 },
+  vitalValue: { color: colors.text, fontFamily, fontSize: 18, fontWeight: "700", marginTop: 3 },
+  vitalUnit: { color: colors.textMuted, fontSize: 11, fontWeight: "600" },
+  vitalWhen: { color: colors.textMuted, fontFamily, fontSize: 11, marginTop: 1 },
+  attach: { backgroundColor: "rgba(255,255,255,0.14)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12, minWidth: 190 },
+  attachLabel: { color: "rgba(255,255,255,0.8)", fontFamily, fontSize: 12 },
+  attachValue: { color: "#FFFFFF", fontFamily, fontSize: 19, fontWeight: "700", marginTop: 2 },
+  intensityBox: { marginHorizontal: 12, marginBottom: 8, padding: 12, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  intensityHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8, minHeight: 22 },
+  intensityTitle: { color: colors.text, fontFamily, fontSize: 13, fontWeight: "700" },
+  optional: { color: colors.textMuted, fontFamily, fontSize: 12 },
+  clear: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
+  seg: { flexDirection: "row", gap: 6 },
+  segItem: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 9, borderRadius: 13, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
+  segOn: { backgroundColor: colors.hero, borderColor: colors.hero },
+  segDot: { width: 8, height: 8, borderRadius: 4 },
+  segText: { color: colors.text, fontFamily, fontSize: 13.5, fontWeight: "700" },
   chipScroll: { flexGrow: 0, maxHeight: 56 },
   chipRow: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, alignItems: "center" },
   chip: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface },
