@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const Profile = require("../models/Profile");
+const CareRecord = require("../models/CareRecord");
 
 const BLOOD_TYPES = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", ""];
 const TEXT_FIELDS = { fullName: 120, allergies: 600, conditions: 600, medications: 600, vaccines: 300, notes: 600 };
@@ -58,10 +59,32 @@ async function publicCard(req, res, next) {
     const id = req.params.publicId;
     if (typeof id !== "string" || !/^[A-Za-z0-9_-]{16}$/.test(id)) return res.status(404).json({ message: "Cartão de emergência não encontrado ou desativado." });
     const profile = await Profile.findOneAndUpdate({ "emergencyCard.publicId": id, "emergencyCard.enabled": true }, { $inc: { "emergencyCard.accessCount": 1 }, $set: { "emergencyCard.lastAccessAt": new Date() } }, { new: true }).lean();
-    if (!profile) return res.status(404).json({ message: "Cartão de emergência não encontrado ou desativado." });
+    if (!profile) {
+      const card = await relativeCard(id);
+      return card ? res.json(card) : res.status(404).json({ message: "Cartão de emergência não encontrado ou desativado." });
+    }
     const { fullName, bloodType, allergies, conditions, medications, vaccines, notes, organDonor, contacts, updatedAt } = profile.emergencyCard;
     return res.json({ fullName, bloodType, allergies, conditions, medications, vaccines: vaccines || "", notes, organDonor, contacts, updatedAt });
   } catch (error) { next(error); }
+}
+
+// A relative's card is built from the relative's page and their prontuário
+// (active allergies and medicines), so it never goes out of date.
+async function relativeCard(id) {
+  const profile = await Profile.findOneAndUpdate(
+    { relatives: { $elemMatch: { "emergencyCard.publicId": id, "emergencyCard.enabled": true } } },
+    { $inc: { "relatives.$[person].emergencyCard.accessCount": 1 }, $set: { "relatives.$[person].emergencyCard.lastAccessAt": new Date() } },
+    { new: true, arrayFilters: [{ "person.emergencyCard.publicId": id }] }
+  ).lean();
+  const person = profile?.relatives?.find(item => item.emergencyCard?.publicId === id && item.emergencyCard?.enabled === true);
+  if (!person) return null;
+  const records = await CareRecord.find({ userId: profile.userId, monitoredPersonId: person.id, kind: { $in: ["allergy", "medication"] }, status: "active", archived: { $ne: true } }).limit(60).lean();
+  const names = kind => records.filter(item => item.kind === kind).map(item => [item.name, item.dose].filter(Boolean).join(" ")).join(", ");
+  return {
+    fullName: person.name, bloodType: person.bloodType || "", allergies: names("allergy"), conditions: (person.conditions || []).join(", "),
+    medications: names("medication"), vaccines: "", notes: (person.specialNeeds || []).join(", "), organDonor: false,
+    contacts: person.emergencyContact ? [person.emergencyContact] : [], updatedAt: person.updatedAt || null
+  };
 }
 
 module.exports = { get, save, publicCard, clean, BLOOD_TYPES };

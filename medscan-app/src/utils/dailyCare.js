@@ -9,11 +9,14 @@ function validDate(value) {
 const validTime = value => typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 
 // Descriptive agenda only: never infer that a missing confirmation means a missed dose.
-export function dailyCare(records, doses, now = new Date()) {
+// Medicines of relatives listed in medicationPeople (reminders turned on) join
+// the agenda; appointments and vaccines stay the account holder's own.
+export function dailyCare(records, doses, now = new Date(), { medicationPeople = ["self"] } = {}) {
   const today = localDate(now);
   const minute = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const ownRecords = records.filter(record => !record.archived && (record.monitoredPersonId || "self") === "self");
-  const medicines = ownRecords.filter(record => record.kind === "medication" && record.status === "active"
+  const person = record => record.monitoredPersonId || "self";
+  const ownRecords = records.filter(record => !record.archived && person(record) === "self");
+  const medicines = records.filter(record => !record.archived && medicationPeople.includes(person(record))).filter(record => record.kind === "medication" && record.status === "active"
     && (!record.startDate || validDate(record.startDate)) && (!record.endDate || validDate(record.endDate)))
     .map(record => ({ ...record, times: (Array.isArray(record.times) ? record.times : []).filter(validTime) }));
   const agenda = medicationAgenda(medicines, doses, today);

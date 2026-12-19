@@ -34,3 +34,30 @@ test("the public card only shows enabled cards and only the card fields", async 
   await controller.publicCard({ params: { publicId: "../etc" } }, bad, error => { throw error; });
   assert.equal(bad.statusCode, 404);
 });
+
+test("a relative's enabled card is built from their page and active prontuário items only", async () => {
+  const CareRecord = require("../models/CareRecord");
+  const originalFind = CareRecord.find;
+  let careQuery;
+  Profile.findOneAndUpdate = query => ({ lean: async () => {
+    if (query["emergencyCard.publicId"]) return null;
+    assert.deepEqual(query.relatives.$elemMatch, { "emergencyCard.publicId": "relativecard1234", "emergencyCard.enabled": true });
+    return { userId: "owner", relatives: [
+      { id: "relative-a", name: "Outra", emergencyCard: { publicId: "zzzzzzzzzzzzzzzz", enabled: true } },
+      { id: "relative-b", name: "Maria", bloodType: "O+", conditions: ["Diabetes"], specialNeeds: ["Mobilidade reduzida"], doctor: "Dra. X", consent: {}, emergencyContact: { name: "Bernardo", relation: "Neto", phone: "31999990000" }, emergencyCard: { publicId: "relativecard1234", enabled: true, accessCount: 4 } }
+    ] };
+  } });
+  CareRecord.find = query => { careQuery = query; return { limit: () => ({ lean: async () => [{ kind: "allergy", name: "Dipirona" }, { kind: "medication", name: "Losartana", dose: "50 mg" }] }) }; };
+  try {
+    const res = response();
+    await controller.publicCard({ params: { publicId: "relativecard1234" } }, res, error => { throw error; });
+    assert.equal(res.body.fullName, "Maria");
+    assert.equal(res.body.allergies, "Dipirona");
+    assert.equal(res.body.medications, "Losartana 50 mg");
+    assert.equal(res.body.notes, "Mobilidade reduzida");
+    assert.equal(res.body.doctor, undefined);
+    assert.equal(res.body.consent, undefined);
+    assert.equal(careQuery.monitoredPersonId, "relative-b");
+    assert.equal(careQuery.status, "active");
+  } finally { CareRecord.find = originalFind; }
+});

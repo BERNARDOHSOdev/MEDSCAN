@@ -30,6 +30,8 @@ import ConsultationModeScreen from "../screens/ConsultationModeScreen";
 import PrivacyScreen from "../screens/PrivacyScreen";
 import EmergencyCardScreen from "../screens/EmergencyCardScreen";
 import EmergencyPublicScreen from "../screens/EmergencyPublicScreen";
+import RelativeScreen from "../screens/RelativeScreen";
+import RelativeFormScreen from "../screens/RelativeFormScreen";
 
 const Stack = createNativeStackNavigator();
 const pageTitles = {
@@ -43,6 +45,8 @@ const pageTitles = {
   ConsultationMode: "Modo consulta",
   Privacy: "Privacidade e dados",
   EmergencyCard: "Cartão de emergência",
+  Relative: "Familiar",
+  RelativeForm: "Cadastro de familiar",
   EmergencyPublic: "Emergência",
   Medications: "Medicamentos",
   Allergies: "Alergias",
@@ -78,6 +82,8 @@ const linking = {
       ConsultationMode: "modo-consulta",
       Privacy: "privacidade",
       EmergencyCard: "cartao-de-emergencia",
+      Relative: "familia/:id",
+      RelativeForm: "familia-cadastro",
       EmergencyPublic: "emergencia/:id?",
       Medications: "medicamentos",
       Allergies: "alergias",
@@ -148,6 +154,8 @@ export default function AppNavigator() {
         <Stack.Screen name="History" component={HistoryScreen} />
         <Stack.Screen name="Monitoring" component={MonitoringScreen} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
+        <Stack.Screen name="Relative" component={RelativeScreen} />
+        <Stack.Screen name="RelativeForm" component={RelativeFormScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
       </Stack.Navigator>
     </NavigationContainer>
