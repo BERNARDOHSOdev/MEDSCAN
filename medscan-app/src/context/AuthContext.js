@@ -132,10 +132,10 @@ export function AuthProvider({ children }) {
     }
   }
 
-  async function register(name, email, age, password, whatsapp = "") {
+  async function register(name, email, age, password, whatsapp = "", extra = {}) {
     setLoading(true);
     try {
-      const data = await authRequest("/auth/register", { name, email, age, password, whatsapp });
+      const data = await authRequest("/auth/register", { name, email, age, password, whatsapp, ...extra });
       await applySession(data);
       return data;
     } finally {

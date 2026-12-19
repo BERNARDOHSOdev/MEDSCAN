@@ -98,7 +98,7 @@ export default function MonitoringScreen({ navigation }) {
       <Text style={styles.heroEmptyText}>{token ? "Registre pressão, pulso, peso e outros sinais. O gráfico aparece aqui." : "Seus sinais vitais ficam salvos na sua conta."}</Text>
     </>}
     <View style={styles.heroActions}>
-      <TouchableOpacity accessibilityRole="button" onPress={() => token ? navigation.navigate("Vitals", { personId: selectedPersonId, type: heroType.id }) : navigation.navigate("Login", { returnToPrevious: true })} style={styles.pillWhite}><MaterialCommunityIcons name={token ? "plus" : "login"} size={17} color="#0A2722" /><Text style={styles.pillWhiteText}>{token ? "Registrar medição" : "Entrar"}</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" onPress={() => token ? navigation.navigate("Vitals", { personId: selectedPersonId, record: heroType.id }) : navigation.navigate("Login", { returnToPrevious: true })} style={styles.pillWhite}><MaterialCommunityIcons name={token ? "plus" : "login"} size={17} color="#0A2722" /><Text style={styles.pillWhiteText}>{token ? "Registrar medição" : "Entrar"}</Text></TouchableOpacity>
       {heroHistory.length ? <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Care", { section: "chart", personId: selectedPersonId, revision: Date.now() })} style={styles.pillGlass}><Text style={styles.pillGlassText}>Histórico</Text></TouchableOpacity> : null}
     </View>
   </View>;
@@ -154,7 +154,7 @@ export default function MonitoringScreen({ navigation }) {
 
   const main = <>
     {hero}
-    <SectionTitle title="Seus sinais" action={token ? "Registrar" : null} onAction={() => navigation.navigate("Vitals", { personId: selectedPersonId })} colors={colors} />
+    <SectionTitle title="Seus sinais" action="Ver todos" onAction={() => navigation.navigate("Vitals", { personId: selectedPersonId })} colors={colors} />
     {vitalGrid}
   </>;
   const side = <>{alertsBlock}{peopleBlock}{devicesBlock}</>;

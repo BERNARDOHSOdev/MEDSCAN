@@ -5,6 +5,16 @@ const createToken = require("../utils/createToken");
 const { shouldRenew } = require("../utils/createToken");
 const { sendSession, wantsCookie, isTrustedBrowserRequest } = require("../utils/browserSession");
 
+function ageFromBirthDate(value, now = new Date()) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00Z`);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value || date > now) return null;
+  let years = now.getUTCFullYear() - date.getUTCFullYear();
+  const before = now.getUTCMonth() < date.getUTCMonth() || (now.getUTCMonth() === date.getUTCMonth() && now.getUTCDate() < date.getUTCDate());
+  if (before) years -= 1;
+  return years >= 0 && years <= 120 ? years : null;
+}
+
 function sanitizeUser(user) {
   return {
     id: user._id,
@@ -12,6 +22,9 @@ function sanitizeUser(user) {
     email: user.email,
     age: user.age,
     whatsapp: user.whatsapp || "",
+    birthDate: user.birthDate || "",
+    sex: user.sex || "",
+    heightCm: user.heightCm ?? null,
     createdAt: user.createdAt
   };
 }
@@ -19,7 +32,17 @@ function sanitizeUser(user) {
 async function register(req, res, next) {
   try {
     if (wantsCookie(req) && !isTrustedBrowserRequest(req)) return res.status(403).json({ message: "Origem não autorizada para sessão no navegador." });
-    const { age, password } = req.body;
+    const { password } = req.body;
+    let { age } = req.body;
+    // A birth date (YYYY-MM-DD) replaces the age and keeps it correct over time.
+    let birthDate = "";
+    if (req.body.birthDate != null && req.body.birthDate !== "") {
+      birthDate = ageFromBirthDate(req.body.birthDate) == null ? null : req.body.birthDate;
+      if (birthDate === null) return res.status(400).json({ message: "Informe uma data de nascimento válida." });
+      age = ageFromBirthDate(birthDate);
+    }
+    const sex = ["female", "male", "na"].includes(req.body.sex) ? req.body.sex : "";
+    const heightCm = Number.isFinite(Number(req.body.heightCm)) && Number(req.body.heightCm) >= 30 && Number(req.body.heightCm) <= 260 ? Number(req.body.heightCm) : null;
     const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
     const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
 
@@ -50,6 +73,10 @@ async function register(req, res, next) {
       email,
       age: numericAge,
       whatsapp,
+      birthDate,
+      sex,
+      heightCm,
+      pregnant: sex === "female" && req.body.pregnant === true,
       password: hashedPassword
     });
 
