@@ -1,5 +1,6 @@
-import React from "react";
-import { NavigationContainer, getPathFromState, DefaultTheme, DarkTheme } from "@react-navigation/native";
+import React, { useEffect } from "react";
+import { NavigationContainer, getPathFromState, DefaultTheme, DarkTheme, useNavigationContainerRef } from "@react-navigation/native";
+import { useAuth } from "../context/AuthContext";
 import { useAppTheme } from "../context/ThemeContext";
 import { publicNavigationState } from "../utils/navigationState";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -95,10 +96,16 @@ const linking = {
 
 export default function AppNavigator() {
   const { colors, isDark } = useAppTheme();
+  const { sessionEnded } = useAuth();
+  const navigationRef = useNavigationContainerRef();
+  // The saved session expired or was ended on another device: ask to sign in again.
+  useEffect(() => {
+    if (sessionEnded && navigationRef.isReady()) navigationRef.reset({ index: 0, routes: [{ name: "Login", params: { logoutWarning: "Sua sessão terminou. Entre novamente para continuar." } }] });
+  }, [sessionEnded]);
   const base = isDark ? DarkTheme : DefaultTheme;
   const theme = { ...base, colors: { ...base.colors, primary: colors.primary, background: colors.background, card: colors.surface, text: colors.text, border: colors.border, notification: colors.danger } };
   return (
-    <NavigationContainer theme={theme} linking={linking} documentTitle={{
+    <NavigationContainer ref={navigationRef} theme={theme} linking={linking} documentTitle={{
       formatter: (_options, route) => `${pageTitles[route?.name] || "Seu cuidado, mais perto"} | MEDSCAN`
     }}>
       <Stack.Navigator

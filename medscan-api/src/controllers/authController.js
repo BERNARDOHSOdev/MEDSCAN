@@ -2,6 +2,7 @@ const bcrypt = require("bcryptjs");
 const User = require("../models/User");
 const Profile = require("../models/Profile");
 const createToken = require("../utils/createToken");
+const { shouldRenew } = require("../utils/createToken");
 const { sendSession, wantsCookie, isTrustedBrowserRequest } = require("../utils/browserSession");
 
 function sanitizeUser(user) {
@@ -54,7 +55,7 @@ async function register(req, res, next) {
 
     await Profile.create({ userId: user._id });
 
-    return sendSession(req, res, sanitizeUser(user), createToken(user._id), 201);
+    return sendSession(req, res, sanitizeUser(user), createToken(user._id, user.sessionVersion), 201);
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ message: "Este e-mail já está cadastrado." });
     next(error);
@@ -81,7 +82,7 @@ async function login(req, res, next) {
       return res.status(401).json({ message: "Credenciais inválidas." });
     }
 
-    return sendSession(req, res, sanitizeUser(user), createToken(user._id));
+    return sendSession(req, res, sanitizeUser(user), createToken(user._id, user.sessionVersion));
   } catch (error) {
     next(error);
   }
@@ -90,10 +91,23 @@ async function login(req, res, next) {
 async function me(req, res, next) {
   try {
     const profile = await Profile.findOne({ userId: req.user._id });
-    return res.json({
-      user: sanitizeUser(req.user),
-      profile
-    });
+    const body = { user: sanitizeUser(req.user), profile };
+    // Saved (bearer) sessions get a fresh token once a day, so they only expire after a period without use.
+    if (req.auth?.bearer && shouldRenew(req.auth.decoded)) {
+      res.set("Cache-Control", "no-store");
+      body.token = createToken(req.user._id, req.user.sessionVersion);
+    }
+    return res.json(body);
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function logoutEverywhere(req, res, next) {
+  try {
+    await User.updateOne({ _id: req.user._id }, { $inc: { sessionVersion: 1 } });
+    res.set("Cache-Control", "no-store");
+    return res.status(204).end();
   } catch (error) {
     next(error);
   }
@@ -102,5 +116,6 @@ async function me(req, res, next) {
 module.exports = {
   register,
   login,
-  me
+  me,
+  logoutEverywhere
 };

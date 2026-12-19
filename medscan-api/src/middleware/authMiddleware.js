@@ -26,7 +26,13 @@ async function authMiddleware(req, res, next) {
       return res.status(401).json({ message: "Usuário não encontrado." });
     }
 
+    // "Sair em todos os aparelhos" raises sessionVersion, so tokens issued before it stop working.
+    if ((decoded.sv || 0) !== (user.sessionVersion || 0)) {
+      return res.status(401).json({ message: "Sessão encerrada. Entre novamente." });
+    }
+
     req.user = user;
+    req.auth = { decoded, bearer: Boolean(bearer) };
     next();
   } catch (error) {
     return res.status(401).json({ message: "Token inválido ou expirado." });

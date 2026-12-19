@@ -70,7 +70,7 @@ Usuário revisa as informações antes de falar com um profissional
 
 ## 🌿 Funcionalidades do Sistema
 
-- Cadastro e login; a sessão fica em memória ou, quando configurado para web, em cookie protegido.
+- Cadastro e login; no site/PWA a sessão pode ficar salva no aparelho ("Manter conectado"), renovada a cada uso e encerrada após 7 dias sem uso, ao sair ou em "Sair em todos os aparelhos".
 - Perfil pessoal e cadastro de familiares ou pessoas acompanhadas.
 - Relato de sintomas com duração, intensidade e contexto adicional.
 - Envio de imagem de exame ou documento para análise orientativa por IA.

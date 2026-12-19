@@ -10,12 +10,12 @@ for (const offline of [false, true]) {
     const state = { user: {}, token: 'cookie', header: 'old', stored: {} };
     let release;
     const api = { defaults: { withCredentials: true }, post: () => new Promise((resolve, reject) => { release = () => offline ? reject(Error('offline')) : resolve(); }) };
-    const context = vm.createContext({ api, USE_COOKIE_AUTH: true, LOGOUT_KEY: 'out', SESSION_KEY: 'session',
+    const context = vm.createContext({ api, USE_COOKIE_AUTH: true, tokenRef: { current: 'saved' }, clearSavedSession: () => { state.cleared = true; }, LOGOUT_KEY: 'out', SESSION_KEY: 'session',
       setUser: v => state.user = v, setToken: v => state.token = v, setAuthToken: v => state.header = v,
       setStoredItem: async (k,v) => state.stored[k] = v, removeStoredItem: async k => delete state.stored[k] });
     vm.runInContext(logoutCode, context);
     const pending = context.logout();
-    assert.equal(state.user, null); assert.equal(state.token, null); assert.equal(state.header, null);
+    assert.equal(state.user, null); assert.equal(state.token, null); assert.equal(state.cleared, true); assert.equal(state.header, null);
     assert.equal(api.defaults.withCredentials, false);
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(state.stored.out, '1');

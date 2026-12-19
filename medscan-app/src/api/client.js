@@ -88,4 +88,14 @@ api.interceptors.request.use(config => {
   return config;
 });
 
+// Called when the API rejects the saved session (expired, or ended on every device).
+let unauthorizedHandler = null;
+export function setUnauthorizedHandler(handler) { unauthorizedHandler = handler; }
+api.interceptors.response.use(response => response, error => {
+  const headers = error.config?.headers;
+  const sentToken = (typeof headers?.get === "function" ? headers.get("Authorization") : null) || headers?.Authorization || headers?.authorization;
+  if (error.response?.status === 401 && sentToken && unauthorizedHandler) unauthorizedHandler(String(sentToken).replace(/^Bearer /, ""));
+  return Promise.reject(error);
+});
+
 export default api;

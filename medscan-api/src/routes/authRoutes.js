@@ -1,6 +1,6 @@
 const express = require("express");
 const authMiddleware = require("../middleware/authMiddleware");
-const { register, login, me } = require("../controllers/authController");
+const { register, login, me, logoutEverywhere } = require("../controllers/authController");
 const createAuthRateLimit = require("../middleware/authRateLimit");
 const { COOKIE_NAME, cookieOptions, requireTrustedBrowserSession } = require("../utils/browserSession");
 
@@ -15,5 +15,6 @@ router.post("/logout", requireTrustedBrowserSession, (_req, res) => {
   return res.status(204).end();
 });
 router.get("/me", authMiddleware, me);
+router.post("/logout-all", authMiddleware, logoutEverywhere);
 
 module.exports = router;
