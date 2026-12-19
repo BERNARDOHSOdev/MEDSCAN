@@ -1,6 +1,6 @@
 import { authColors as colors } from "../constants/authTheme";
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions, Platform } from "react-native";
 import AuthButton from "../components/AuthButton";
 import AuthInput from "../components/AuthInput";
 import AuthLayout from "../components/AuthLayout";
@@ -99,7 +99,7 @@ export default function RegisterScreen({ navigation }) {
             />
           {errorMessage ? <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text> : null}
           {loading ? <Text style={{ color: colors.textMuted, fontFamily, fontSize: 13, lineHeight: 20 }}>Conectando com segurança. O primeiro acesso pode levar até um minuto.</Text> : null}
-            {!USE_COOKIE_AUTH ? <Text style={styles.linkHint}>Por segurança, entre novamente ao recarregar ou fechar o aplicativo.</Text> : null}
+            {!USE_COOKIE_AUTH ? <Text style={styles.linkHint}>{Platform.OS === "web" ? "Você continua conectado neste aparelho até sair da conta ou ficar 7 dias sem usar o app." : "Por segurança, entre novamente ao fechar o aplicativo."}</Text> : null}
             <AuthButton title="Criar minha conta" style={styles.submit} onPress={handleRegister} loading={loading} />
           </View>
 

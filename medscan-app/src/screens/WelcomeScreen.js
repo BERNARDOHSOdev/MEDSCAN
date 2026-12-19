@@ -5,10 +5,14 @@ import { readEmergencyCopy } from "../utils/emergencyCopy";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import AuthLayout from "../components/AuthLayout";
 import AuthButton from "../components/AuthButton";
+import { useAuth } from "../context/AuthContext";
 import { fontFamily } from "../constants/theme";
 
 export default function WelcomeScreen({ navigation }) {
   const [emergency, setEmergency] = useState(false);
+  const { user, token } = useAuth();
+  // Opening the installed app with a saved session goes straight to Início.
+  useEffect(() => { if (user && token) navigation.reset({ index: 0, routes: [{ name: "Home" }] }); }, [user, token]);
   useEffect(() => { readEmergencyCopy().then(card => setEmergency(Boolean(card?.enabled))).catch(() => {}); }, []);
   return <AuthLayout welcome eyebrow="SEU PRÓXIMO PASSO COMEÇA AQUI" title={"Sua saúde,\n"} accent="em primeiro plano." subtitle="Entenda o que sente. Conecte seu histórico. Descubra um jeito mais simples de cuidar de você." navigation={navigation}>
     <View style={styles.features}>

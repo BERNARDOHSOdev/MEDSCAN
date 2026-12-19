@@ -19,6 +19,8 @@ const userSchema = new mongoose.Schema({
     max: 120
   },
   whatsapp: { type: String, default: "", trim: true },
+  // Raising this number ends every open session (all devices) at once.
+  sessionVersion: { type: Number, default: 0 },
   password: {
     type: String,
     required: true
