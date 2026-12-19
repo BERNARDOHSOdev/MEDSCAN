@@ -32,3 +32,13 @@ test("initials come from first and last name", () => {
   assert.equal(initials("ana"), "A");
   assert.equal(initials(""), "");
 });
+
+test("greeting follows the time of day and keeps the name short", async () => {
+  const { greetingFor, shortName } = await import("./homeOverview.js");
+  assert.equal(greetingFor(8), "Bom dia,");
+  assert.equal(greetingFor(14), "Boa tarde,");
+  assert.equal(greetingFor(22), "Boa noite,");
+  assert.equal(greetingFor(2), "Boa noite,");
+  assert.equal(shortName("Ana Souza Lima"), "Ana Lima");
+  assert.equal(shortName("Ana"), "Ana");
+});
