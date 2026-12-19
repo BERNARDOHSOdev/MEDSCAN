@@ -3,7 +3,7 @@ import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { fontFamily } from "../constants/theme";
-import { LinearGradient } from "expo-linear-gradient";
+import { HeroBackground, PALETTE, heroShadow } from "./IosKit";
 
 export default function Header({
   title,
@@ -14,99 +14,34 @@ export default function Header({
   showSettings = false,
   right
 }) {
-  const { colors, styles } = useAppTheme(createStyles);
+  const { colors, styles, isDark } = useAppTheme(createStyles);
+  const pal = isDark ? PALETTE.dark : PALETTE.light;
   return (
-    <LinearGradient colors={[colors.heroStart, colors.heroEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.header}>
-      <View style={styles.titleSide}>
-        {onBack ? (
-          <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}>
-            <MaterialCommunityIcons name="arrow-left" size={30} color={colors.primary} />
-          </TouchableOpacity>
-        ) : null}
-        <Text style={styles.title} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
-          {title}
-        </Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+    <View style={styles.header}>
+      <HeroBackground pal={pal} />
+      <View style={styles.top}>
+        {onBack ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={styles.glass} activeOpacity={0.8}>
+          <MaterialCommunityIcons name="arrow-left" size={22} color="#FFFFFF" />
+        </TouchableOpacity> : <View />}
+        <View style={styles.actions}>
+          {right}
+          {showBell && onNotificationsPress ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Notificações" style={styles.glass} activeOpacity={0.85} onPress={onNotificationsPress}>
+            <MaterialCommunityIcons name="bell-outline" size={22} color="#FFFFFF" />
+          </TouchableOpacity> : null}
+          {showSettings ? <View style={styles.glass}><MaterialCommunityIcons name="cog-outline" size={22} color="#FFFFFF" /></View> : null}
+        </View>
       </View>
-      <View style={styles.actions}>
-        {right}
-        {showBell && onNotificationsPress ? (
-          <TouchableOpacity style={styles.iconButton} activeOpacity={0.85} onPress={onNotificationsPress}>
-            <MaterialCommunityIcons name="bell-outline" size={28} color={colors.primary} />
-          </TouchableOpacity>
-        ) : null}
-        {showSettings ? (
-          <TouchableOpacity style={styles.plainIcon} activeOpacity={0.85}>
-            <MaterialCommunityIcons name="cog-outline" size={30} color={colors.text} />
-          </TouchableOpacity>
-        ) : null}
-      </View>
-    </LinearGradient>
+      <Text accessibilityRole="header" style={styles.title} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>{title}</Text>
+      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+    </View>
   );
 }
 
 const createStyles = (colors) => StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 14,
-    marginBottom: 22,
-    padding: 24,
-    borderRadius: 28,
-    overflow: "hidden"
-  },
-  titleSide: {
-    flex: 1
-  },
-  backButton: {
-    width: 42,
-    height: 42,
-    justifyContent: "center",
-    marginBottom: 8
-  },
-  title: {
-    color: colors.text,
-    fontFamily, fontSize: 27,
-    fontWeight: "700",
-    letterSpacing: 0
-  },
-  subtitle: {
-    marginTop: 6,
-    color: colors.textMuted,
-    fontFamily, fontSize: 14,
-    fontWeight: "400",
-    lineHeight: 21
-  },
-  actions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12
-  },
-  iconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 15,
-    backgroundColor: colors.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative"
-  },
-  plainIcon: {
-    width: 42,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  dot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: "#FF1F2D",
-    position: "absolute",
-    top: 7,
-    right: 9,
-    borderWidth: 2,
-    borderColor: colors.primaryLight
-  }
+  header: { marginBottom: 22, padding: 20, borderRadius: 28, overflow: "hidden", gap: 4, ...heroShadow },
+  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16, minHeight: 40 },
+  actions: { flexDirection: "row", alignItems: "center", gap: 10 },
+  glass: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" },
+  title: { color: "#FFFFFF", fontFamily, fontSize: 30, lineHeight: 34, fontWeight: "700", letterSpacing: -0.4 },
+  subtitle: { marginTop: 2, color: "rgba(255,255,255,0.8)", fontFamily, fontSize: 14, lineHeight: 21 }
 });
