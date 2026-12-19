@@ -99,7 +99,7 @@ async function deleteAccount(req, res, next) {
     if (!user || !await bcrypt.compare(password, user.password)) return res.status(403).json({ message: "Senha incorreta." });
     const userId = user._id;
     await removeUploads(userId);
-    await Promise.all([...Object.values(CATEGORIES).map(({ model }) => model.deleteMany({ userId })), Profile.deleteMany({ userId })]);
+    await Promise.all([...Object.values(CATEGORIES).map(({ model }) => model.deleteMany({ userId })), Profile.deleteMany({ userId }), require("../models/PasswordReset").deleteMany({ userId })]);
     await mongoose.connection.db?.collection("ai_usage_limits").deleteMany({ _id: { $regex: `:${String(userId)}$` } }).catch(() => {});
     await User.deleteOne({ _id: userId });
     res.set("Cache-Control", "no-store");

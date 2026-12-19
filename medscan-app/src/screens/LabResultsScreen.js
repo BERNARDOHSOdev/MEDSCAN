@@ -10,6 +10,7 @@ import LineChart from "../components/LineChart";
 import { Card, Empty, ErrorText, Field, Footnote, Loading, Pill, PrimaryButton, Screen, SectionLabel, Sheet } from "../components/HealthUi";
 import { brDate, isoDay, longDay, parseBrDate, shortDay } from "../utils/healthDates";
 import { formatNumber, parseNumber, referenceLabel, suggestExams } from "../utils/labCatalog";
+import { changesSummary, compareTwo, demoLabData } from "../utils/labComparison";
 import usePersonName from "../utils/usePersonName";
 
 const BLUE = "#4F7FC0", BLUE_DARK = "#8FB5E8";
@@ -39,12 +40,49 @@ function OutsidePill({ outside }) {
   return <Pill label={outside === "above" ? "Acima da referência do laudo" : "Abaixo da referência do laudo"} color={colors.alertText} icon="information-outline" />;
 }
 
+function StatusPill({ status }) {
+  const { colors } = useAppTheme();
+  if (!status) return null;
+  return <Pill label={{ above: "Acima da faixa", below: "Abaixo da faixa", inside: "Dentro da faixa" }[status]} color={status === "inside" ? colors.successText : colors.alertText} icon={status === "inside" ? "check-circle-outline" : "information-outline"} />;
+}
+
+// Previous result next to the latest one, with what changed in one sentence.
+function BeforeNow({ comparison }) {
+  const { colors, styles } = useAppTheme(createStyles);
+  const cell = (label, item) => <View style={styles.bnCell}>
+    <Text style={styles.compareLabel}>{label}</Text>
+    <Text style={styles.compareValue}>{formatNumber(item.value)} <Text style={styles.rowUnit}>{item.unit}</Text></Text>
+    <Text style={styles.muted}>{shortDay(item.date)} {item.date.slice(0, 4)}</Text>
+    <StatusPill status={item.status} />
+  </View>;
+  return <Card style={{ gap: 14 }}>
+    <Text style={styles.panelTitle}>O que mudou desde o exame anterior</Text>
+    <View style={styles.bnRow}>{cell("ANTES", comparison.before)}<MaterialCommunityIcons name="arrow-right" size={22} color={colors.textMuted} />{cell("AGORA", comparison.now)}</View>
+    <View style={[styles.sentence, comparison.crossed === "back" && { backgroundColor: colors.successLight }, comparison.crossed === "left" && { backgroundColor: colors.alertSurface }]}>
+      <MaterialCommunityIcons name={comparison.change > 0 ? "trending-up" : comparison.change < 0 ? "trending-down" : "trending-neutral"} size={20} color={comparison.crossed === "left" ? colors.alertText : colors.primary} />
+      <Text style={[styles.sentenceText, comparison.crossed === "left" && { color: colors.alertText }]}>{comparison.sentence}</Text>
+    </View>
+    {comparison.reference ? <Text style={styles.hint}>Referência do laudo mais recente: {comparison.reference} {comparison.now.unit}</Text> : null}
+  </Card>;
+}
+
+function DemoBanner({ onExit }) {
+  const { colors, styles } = useAppTheme(createStyles);
+  return <View style={styles.demo} accessibilityRole="summary">
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Pill label="EXEMPLO" color={colors.alertText} icon="flask-outline" /><Text style={styles.demoTitle}>Dados fictícios</Text></View>
+    <Text style={styles.muted}>Estes resultados são inventados para mostrar como a comparação funciona. Nada aqui está salvo na sua conta nem aparece no seu prontuário.</Text>
+    <PrimaryButton title="Sair do exemplo" icon="close" variant="soft" onPress={onExit} />
+  </View>;
+}
+
 const emptyForm = (date = isoDay(), lab = "") => ({ name: "", value: "", unit: "", min: "", max: "", date: brDate(date), lab, notes: "" });
 
 export default function LabResultsScreen({ navigation, route }) {
   const { colors, styles, isDark } = useAppTheme(createStyles);
   const personId = route.params?.personId || "self";
   const selected = route.params?.exam || null;
+  // Demo mode: fictional results kept in memory only, read-only.
+  const demo = Boolean(route.params?.demo);
   const personName = usePersonName(personId);
   const blue = isDark ? BLUE_DARK : BLUE;
   const [data, setData] = useState({ records: [], summary: { groups: [] } });
@@ -59,16 +97,20 @@ export default function LabResultsScreen({ navigation, route }) {
 
   useFocusEffect(useCallback(() => {
     let active = true;
+    if (demo) { setData(demoLabData()); setError(""); setLoading(false); return () => { active = false; }; }
     setLoading(true); setError("");
     api.get(`/health/labs?personId=${encodeURIComponent(personId)}`)
       .then(response => active && setData(response.data))
       .catch(() => active && setError("Não foi possível carregar os exames. Verifique a conexão e tente de novo."))
       .finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, [personId, revision]));
+  }, [personId, revision, demo]));
+  const exitDemo = () => { setData({ records: [], summary: { groups: [] } }); setRevision(value => value + 1); navigation.setParams({ demo: undefined, exam: undefined }); };
+  const openDemo = () => navigation.setParams({ demo: true, exam: undefined });
 
   const groups = data.summary?.groups || [];
   const group = selected ? groups.find(item => item.key === selected) : null;
+  const changes = useMemo(() => changesSummary(groups), [groups]);
   const visible = useMemo(() => { const text = query.trim().toLowerCase(); return text ? groups.filter(item => item.name.toLowerCase().includes(text)) : groups; }, [groups, query]);
   const suggestions = useMemo(() => form && !form.id ? suggestExams(form.name, groups.map(item => ({ name: item.name, unit: item.unit }))) : [], [form?.name, groups]);
 
@@ -79,7 +121,8 @@ export default function LabResultsScreen({ navigation, route }) {
     openNew();
     navigation.setParams({ newRecord: undefined });
   }, [route.params?.newRecord]);
-  function openEdit(record) { setFormError(""); setSavedCount(0); setForm({ id: record._id, name: record.name, value: String(record.value).replace(".", ","), unit: record.unit || "", min: record.referenceMin != null ? String(record.referenceMin).replace(".", ",") : "", max: record.referenceMax != null ? String(record.referenceMax).replace(".", ",") : "", date: brDate(record.date), lab: record.lab || "", notes: record.notes || "" }); }
+  function openEdit(record) {
+    if (demo) return; setFormError(""); setSavedCount(0); setForm({ id: record._id, name: record.name, value: String(record.value).replace(".", ","), unit: record.unit || "", min: record.referenceMin != null ? String(record.referenceMin).replace(".", ",") : "", max: record.referenceMax != null ? String(record.referenceMax).replace(".", ",") : "", date: brDate(record.date), lab: record.lab || "", notes: record.notes || "" }); }
   async function save(another) {
     let date;
     try { date = parseBrDate(form.date); } catch (failure) { setFormError(failure.message); return; }
@@ -137,7 +180,8 @@ export default function LabResultsScreen({ navigation, route }) {
   if (selected) {
     const records = data.records.filter(record => record.key === selected);
     const first = group?.points[0], latest = group?.latest;
-    return <Screen navigation={navigation} title={group?.name || "Exame"} subtitle={personName} onBack={() => navigation.setParams({ exam: undefined })} fab={group ? { label: `Adicionar resultado de ${group.name}`, text: "Novo resultado", onPress: () => openNew(group.latest) } : null}>
+    return <Screen navigation={navigation} title={group?.name || "Exame"} subtitle={personName} onBack={() => navigation.setParams({ exam: undefined })} fab={group && !demo ? { label: `Adicionar resultado de ${group.name}`, text: "Novo resultado", onPress: () => openNew(group.latest) } : null}>
+      {demo ? <DemoBanner onExit={exitDemo} /> : null}
       {loading && !group ? <Loading /> : null}
       <ErrorText>{error}</ErrorText>
       {group ? <>
@@ -147,6 +191,7 @@ export default function LabResultsScreen({ navigation, route }) {
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", justifyContent: "center" }}><Change group={group} /></View>
           <View style={{ alignItems: "center" }}><OutsidePill outside={group.outside} /></View>
         </View>
+        {compareTwo(group) ? <BeforeNow comparison={compareTwo(group)} /> : null}
         <Card>
           <Text style={styles.panelTitle}>Evolução</Text>
           {group.points.length > 1 ? <LineChart points={group.points.map(point => ({ x: time(point.date), y: point.value }))} color={blue} band={latest.referenceMin != null || latest.referenceMax != null ? { min: latest.referenceMin, max: latest.referenceMax } : null} accessibilityLabel={`Gráfico de ${group.name} com ${group.points.length} resultados`} /> : <Text style={[styles.muted, { paddingVertical: 24, textAlign: "center" }]}>Adicione outro resultado deste exame para ver a evolução.</Text>}
@@ -157,9 +202,9 @@ export default function LabResultsScreen({ navigation, route }) {
           <View style={styles.compareCell}><Text style={styles.compareLabel}>ÚLTIMO</Text><Text style={styles.compareValue}>{formatNumber(latest.value)}</Text><Text style={styles.muted}>{shortDay(latest.date)} {latest.date.slice(0, 4)}</Text></View>
         </Card> : null}
         <SectionLabel>TODOS OS RESULTADOS</SectionLabel>
-        <Card padded={false}>{records.map((record, index) => <TouchableOpacity key={record._id} accessibilityRole="button" accessibilityLabel={`Editar resultado de ${brDate(record.date)}`} onPress={() => openEdit(record)} style={[styles.row, index > 0 && styles.divider]}>
+        <Card padded={false}>{records.map((record, index) => <TouchableOpacity key={record._id} disabled={demo} accessibilityRole="button" accessibilityLabel={`Editar resultado de ${brDate(record.date)}`} onPress={() => openEdit(record)} style={[styles.row, index > 0 && styles.divider]}>
           <View style={{ flex: 1, gap: 2 }}><Text style={styles.rowValue}>{formatNumber(record.value)} <Text style={styles.rowUnit}>{record.unit}</Text></Text><Text style={styles.muted}>{longDay(record.date)}{record.lab ? ` · ${record.lab}` : ""}</Text>{record.referenceMin != null || record.referenceMax != null ? <Text style={styles.muted}>Referência do laudo: {referenceLabel(record.referenceMin, record.referenceMax)}</Text> : null}</View>
-          <MaterialCommunityIcons name="pencil-outline" size={20} color={colors.textMuted} />
+          {demo ? null : <MaterialCommunityIcons name="pencil-outline" size={20} color={colors.textMuted} />}
         </TouchableOpacity>)}</Card>
         <Footnote>Valores digitados a partir dos seus laudos. Uma mudança entre resultados não indica, sozinha, um problema de saúde. Leve os laudos originais à consulta.</Footnote>
       </> : !loading ? <Empty icon="file-search-outline" title="Exame não encontrado" text="Ele pode ter sido apagado." /> : null}
@@ -167,10 +212,20 @@ export default function LabResultsScreen({ navigation, route }) {
     </Screen>;
   }
 
-  return <Screen navigation={navigation} title="Exames ao longo do tempo" subtitle={personName} fab={{ label: "Adicionar resultado de exame", text: "Adicionar", onPress: () => openNew() }}>
+  return <Screen navigation={navigation} title="Exames ao longo do tempo" subtitle={demo ? "Exemplo" : personName} fab={demo ? null : { label: "Adicionar resultado de exame", text: "Adicionar", onPress: () => openNew() }}>
+    {demo ? <DemoBanner onExit={exitDemo} /> : null}
     <ErrorText>{error}</ErrorText>
     {loading && !groups.length ? <Loading /> : null}
-    {!loading && !groups.length && !error ? <Card><Empty icon="chart-timeline-variant" title="Compare seus exames" text="Digite os resultados dos seus laudos (glicose, colesterol, TSH…). A cada novo exame, você vê o que subiu, o que caiu e a evolução em gráfico." action={<PrimaryButton title="Adicionar primeiro resultado" icon="plus" onPress={() => openNew()} />} /></Card> : null}
+    {!loading && !groups.length && !error ? <Card><Empty icon="chart-timeline-variant" title="Compare seus exames" text="Digite os resultados dos seus laudos (glicose, colesterol, TSH…). A cada novo exame, você vê o que subiu, o que caiu e a evolução em gráfico." action={<View style={{ gap: 10, alignSelf: "stretch" }}><PrimaryButton title="Adicionar primeiro resultado" icon="plus" onPress={() => openNew()} /><PrimaryButton title="Ver um exemplo" icon="eye-outline" variant="soft" onPress={openDemo} /></View>} /></Card> : null}
+    {changes.length ? <SectionLabel>O QUE MUDOU NO ÚLTIMO EXAME</SectionLabel> : null}
+    {changes.length ? <Card padded={false}>{changes.slice(0, 4).map(({ group: item, comparison }, index) => <TouchableOpacity key={item.key} accessibilityRole="button" onPress={() => navigation.setParams({ exam: item.key })} style={[styles.change2, index > 0 && styles.divider]}>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text style={styles.rowTitle} numberOfLines={1}>{item.name}</Text>
+        <Text style={styles.changeValues}>{formatNumber(comparison.before.value)} <MaterialCommunityIcons name="arrow-right" size={14} color={colors.textMuted} /> {formatNumber(comparison.now.value)} <Text style={styles.rowUnit}>{item.unit}</Text></Text>
+        <Text style={[styles.muted, comparison.crossed === "left" && { color: colors.alertText }, comparison.crossed === "back" && { color: colors.successText }]}>{comparison.sentence}</Text>
+      </View>
+      <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
+    </TouchableOpacity>)}</Card> : null}
     {groups.length > 4 ? <View style={styles.search}><MaterialCommunityIcons name="magnify" size={20} color={colors.textMuted} /><TextInput accessibilityLabel="Buscar exame" value={query} onChangeText={setQuery} placeholder="Buscar exame" placeholderTextColor={colors.textMuted} style={styles.searchInput} /></View> : null}
     {groups.length ? <SectionLabel>{visible.length} {visible.length === 1 ? "EXAME" : "EXAMES"}</SectionLabel> : null}
     {visible.length ? <Card padded={false}>{visible.map((item, index) => <TouchableOpacity key={item.key} accessibilityRole="button" onPress={() => navigation.setParams({ exam: item.key })} style={[styles.row, index > 0 && styles.divider]}>
@@ -185,6 +240,7 @@ export default function LabResultsScreen({ navigation, route }) {
       <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
     </TouchableOpacity>)}</Card> : null}
     {groups.length ? <Footnote>“Acima” ou “abaixo” compara com a faixa que você copiou do próprio laudo. Quem interpreta o resultado é o profissional de saúde.</Footnote> : null}
+    {groups.length && !demo ? <TouchableOpacity accessibilityRole="button" onPress={openDemo} style={styles.demoLink}><Text style={styles.demoLinkText}>Ver um exemplo de comparação</Text></TouchableOpacity> : null}
     {sheet}
   </Screen>;
 }
@@ -198,6 +254,16 @@ const createStyles = colors => StyleSheet.create({
   heroUnit: { fontSize: 16, fontWeight: "600", color: colors.textMuted },
   panelTitle: { fontFamily, fontSize: 15, fontWeight: "700", color: colors.text, marginBottom: 8 },
   compare: { flexDirection: "row", alignItems: "center", justifyContent: "space-around" },
+  bnRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-around", gap: 8 },
+  bnCell: { flex: 1, alignItems: "center", gap: 4 },
+  sentence: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.background },
+  sentenceText: { flex: 1, fontFamily, fontSize: 14, fontWeight: "600", lineHeight: 20, color: colors.text },
+  change2: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
+  changeValues: { fontFamily, fontSize: 16, fontWeight: "800", color: colors.text },
+  demo: { gap: 10, padding: 16, borderRadius: 20, backgroundColor: colors.alertSurface, borderWidth: 1, borderColor: colors.alertBorder },
+  demoTitle: { fontFamily, fontSize: 15, fontWeight: "700", color: colors.text },
+  demoLink: { alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 12 },
+  demoLinkText: { fontFamily, fontSize: 14, fontWeight: "700", color: colors.primary },
   compareCell: { alignItems: "center", gap: 2 },
   compareLabel: { fontFamily, fontSize: 11, fontWeight: "700", letterSpacing: 1.1, color: colors.textMuted },
   compareValue: { fontFamily, fontSize: 24, fontWeight: "800", color: colors.text },
