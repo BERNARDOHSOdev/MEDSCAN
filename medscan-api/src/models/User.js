@@ -19,6 +19,11 @@ const userSchema = new mongoose.Schema({
     max: 120
   },
   whatsapp: { type: String, default: "", trim: true },
+  // Optional health basics given at sign-up (all can be edited later).
+  birthDate: { type: String, default: "" },
+  sex: { type: String, enum: ["female", "male", "na", ""], default: "" },
+  heightCm: { type: Number, min: 30, max: 260, default: null },
+  pregnant: { type: Boolean, default: false },
   // Raising this number ends every open session (all devices) at once.
   sessionVersion: { type: Number, default: 0 },
   password: {

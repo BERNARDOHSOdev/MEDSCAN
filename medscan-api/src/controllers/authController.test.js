@@ -73,3 +73,24 @@ test('login rejects malformed values and unknown account', async () => {
   for (const body of [{ email: {}, password: 'abc' }, { email: 'test@example.com', password: {} }]) { const result = response(); await login({ body }, result, next); assert.equal(result.statusCode, 400); }
   const result = response(); await login({ body: { email: 'test@example.com', password: 'abc' } }, result, next); assert.equal(result.statusCode, 401);
 });
+
+test('register accepts a birth date, derives the age and keeps optional health basics', async () => {
+  User.findOne = async () => null;
+  let saved;
+  User.create = async data => { saved = { ...data, _id: 'test-user' }; return saved; };
+  Profile.create = async () => ({});
+  const born = new Date(); born.setUTCFullYear(born.getUTCFullYear() - 30); born.setUTCDate(born.getUTCDate() - 2);
+  const { age, ...noAge } = valid;
+  const result = response();
+  await register({ body: { ...noAge, birthDate: born.toISOString().slice(0, 10), sex: 'female', heightCm: '168', pregnant: true } }, result, next);
+  assert.equal(result.statusCode, 201);
+  assert.equal(saved.age, 30);
+  assert.equal(saved.sex, 'female');
+  assert.equal(saved.heightCm, 168);
+  assert.equal(saved.pregnant, true);
+  for (const birthDate of ['2999-01-01', '1990-02-31', '14/03/1992']) {
+    const denied = response();
+    await register({ body: { ...noAge, birthDate } }, denied, next);
+    assert.equal(denied.statusCode, 400, birthDate);
+  }
+});
