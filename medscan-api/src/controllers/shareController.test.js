@@ -60,3 +60,15 @@ test("expired or revoked links return 404", async () => {
     assert.equal(res.statusCode, 404);
   }
 });
+
+test("a link without a chosen duration lasts one day", async () => {
+  ShareLink.countDocuments = async () => 0;
+  let stored;
+  ShareLink.create = async doc => { stored = doc; return { ...doc, _id: "l2", createdAt: new Date(), accesses: [] }; };
+  const res = response();
+  const before = Date.now();
+  await controller.create({ user: { _id: "owner", name: "Ana" }, body: {} }, res, fail);
+  assert.equal(res.statusCode, 201);
+  assert.equal(controller.DEFAULT_HOURS, 24);
+  assert.ok(Math.abs(stored.expiresAt.getTime() - before - 24 * 3600000) < 5000);
+});

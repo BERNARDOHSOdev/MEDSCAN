@@ -7,6 +7,8 @@ const healthSnapshot = require("../services/healthSnapshot");
 const { SHARE_SECTIONS, DEFAULT_SHARE_SECTIONS } = healthSnapshot;
 
 const DURATIONS_HOURS = [1, 24, 72, 168];
+// A doctor link lasts one day unless the person picks another duration.
+const DEFAULT_HOURS = 24;
 const MAX_ACTIVE_LINKS = 10;
 const MAX_LOGGED_ACCESSES = 100;
 const hash = token => crypto.createHash("sha256").update(token).digest("hex");
@@ -23,7 +25,7 @@ async function create(req, res, next) {
     const personId = req.body.monitoredPersonId || "self";
     const person = await personInfo(req.user, personId);
     if (!person) return res.status(404).json({ message: "Pessoa não encontrada." });
-    const hours = Number(req.body.hours);
+    const hours = req.body.hours == null || req.body.hours === "" ? DEFAULT_HOURS : Number(req.body.hours);
     if (!DURATIONS_HOURS.includes(hours)) return res.status(400).json({ message: "Escolha por quanto tempo o link vale: 1 hora, 24 horas, 3 dias ou 7 dias." });
     const sections = req.body.sections == null ? DEFAULT_SHARE_SECTIONS : req.body.sections;
     if (!Array.isArray(sections) || !sections.length || sections.some(section => !SHARE_SECTIONS.includes(section))) return res.status(400).json({ message: "Escolha pelo menos uma parte do prontuário para compartilhar." });
@@ -94,4 +96,4 @@ async function publicOpen(req, res, next) {
   } catch (error) { next(error); }
 }
 
-module.exports = { create, list, revoke, publicPreview, publicOpen, DURATIONS_HOURS, hash, isActive };
+module.exports = { create, list, revoke, publicPreview, publicOpen, DURATIONS_HOURS, DEFAULT_HOURS, hash, isActive };

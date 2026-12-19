@@ -50,6 +50,7 @@ export default function LoginScreen({ navigation, route }) {
       {route.params?.logoutWarning ? <Text accessibilityRole="alert" style={styles.error}>{route.params.logoutWarning}</Text> : null}
       <SheetInput label="E-mail" icon="email-outline" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" editable={!loading} placeholder="seuemail@exemplo.com" />
       <SheetInput label="Senha" icon="lock-outline" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" editable={!loading} returnKeyType="go" onSubmitEditing={handleLogin} placeholder="Sua senha" />
+      <Pressable accessibilityRole="link" onPress={() => navigation.navigate("ForgotPassword", { email: email.trim() })} style={styles.forgot}><Text style={styles.link}>Esqueci minha senha</Text></Pressable>
       {errorMessage ? <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text> : null}
       {loading ? <Text style={styles.hint}>Conectando com segurança. O primeiro acesso pode levar até um minuto.</Text> : null}
       {canRemember ? <View style={styles.remember}>
@@ -72,6 +73,7 @@ const createStyles = colors => StyleSheet.create({
   error: { color: colors.danger, fontFamily, fontSize: 13, lineHeight: 20, padding: 12, borderRadius: 14, backgroundColor: `${colors.danger}1A`, overflow: "hidden" },
   hint: { fontFamily, fontSize: 13, color: colors.textMuted, textAlign: "center" },
   hintLeft: { fontFamily, fontSize: 12.5, lineHeight: 18, color: colors.textMuted },
+  forgot: { alignSelf: "flex-end", minHeight: 36, justifyContent: "center", marginTop: -8 },
   linkButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 4 },
   linkRow: { alignSelf: "center", flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", columnGap: 4, marginTop: -6 },
   link: { color: colors.primary, fontWeight: "700", fontFamily, fontSize: 14 }

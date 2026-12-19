@@ -7,6 +7,8 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import WelcomeScreen from "../screens/WelcomeScreen";
 import LoginScreen from "../screens/LoginScreen";
 import RegisterScreen from "../screens/RegisterScreen";
+import ForgotPasswordScreen from "../screens/ForgotPasswordScreen";
+import ResetPasswordScreen from "../screens/ResetPasswordScreen";
 import HomeScreen from "../screens/HomeScreen";
 import AnalyzeScreen from "../screens/AnalyzeScreen";
 import ResultScreen from "../screens/ResultScreen";
@@ -50,6 +52,8 @@ const pageTitles = {
   Welcome: "Bem-vindo",
   Login: "Entrar",
   Register: "Criar conta",
+  ForgotPassword: "Esqueci minha senha",
+  ResetPassword: "Nova senha",
   Home: "Início",
   Analyze: "Análise",
   Result: "Resultado da análise",
@@ -83,6 +87,8 @@ const linking = {
       Welcome: "",
       Login: "login",
       Register: "cadastro",
+      ForgotPassword: "esqueci-minha-senha",
+      ResetPassword: "redefinir-senha/:token?",
       Home: "inicio",
       Analyze: "analise",
       Result: "resultado",
@@ -118,6 +124,8 @@ export default function AppNavigator() {
         <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ statusBarStyle: "light" }} />
         <Stack.Screen name="Login" component={LoginScreen} options={{ statusBarStyle: "light" }} />
         <Stack.Screen name="Register" component={RegisterScreen} options={{ statusBarStyle: "light" }} />
+        <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ statusBarStyle: "light" }} />
+        <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} options={{ statusBarStyle: "light" }} />
         <Stack.Screen name="Home" component={HomeScreen} />
         <Stack.Screen name="Analyze" component={AnalyzeScreen} />
         <Stack.Screen name="Care" component={CareScreen} />
