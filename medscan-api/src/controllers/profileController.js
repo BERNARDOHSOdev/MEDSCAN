@@ -1,6 +1,18 @@
 const User = require("../models/User");
 const Profile = require("../models/Profile");
 
+const PANEL_ITEMS = ["over", "appointment", "cycle", "vaccine", "meds", "lab", "symptom", "allergy", "emergency",
+  "v_bloodPressure", "v_heartRate", "v_spo2", "v_temperature", "v_weight", "v_waist", "v_glucose"];
+const PANEL_VITALS = ["bloodPressure", "heartRate", "spo2", "temperature", "weight", "waist", "glucose"];
+
+// Returns the cleaned layout, or null when the shape is not valid.
+function cleanHomePanel(value) {
+  if (!value || typeof value !== "object" || !Array.isArray(value.items) || !Array.isArray(value.vitals)) return null;
+  const unique = (list, allowed, max) => [...new Set(list)].filter(id => allowed.includes(id)).slice(0, max);
+  const items = unique(value.items, PANEL_ITEMS, 12), vitals = unique(value.vitals, PANEL_VITALS, 3);
+  return value.items.length > 40 || value.vitals.length > 40 || !vitals.length ? null : { items, vitals };
+}
+
 async function getProfile(req, res, next) {
   try {
     let profile = await Profile.findOne({ userId: req.user._id });
@@ -25,7 +37,9 @@ async function getProfile(req, res, next) {
 
 async function updateProfile(req, res, next) {
   try {
-    const { name, email, age, verified, relatives, settings } = req.body;
+    const { name, email, age, verified, relatives, settings, homePanel } = req.body;
+    const panel = homePanel === undefined ? undefined : homePanel === null ? null : cleanHomePanel(homePanel);
+    if (panel === null && homePanel !== null) return res.status(400).json({ message: "Painel da Início inválido." });
 
     const numericAge = age === null ? null : age === undefined || age === "" ? undefined : Number(age);
     if (numericAge !== undefined && numericAge !== null && (!Number.isInteger(numericAge) || numericAge < 0 || numericAge > 120)) {
@@ -45,7 +59,8 @@ async function updateProfile(req, res, next) {
       {
         ...(typeof verified === "boolean" ? { verified } : {}),
         ...(relatives ? { relatives } : {}),
-        ...(settings ? { settings } : {})
+        ...(settings ? { settings } : {}),
+        ...(panel !== undefined ? { homePanel: panel } : {})
       },
       { new: true, upsert: true }
     );
@@ -62,6 +77,7 @@ async function updateProfile(req, res, next) {
 }
 
 module.exports = {
+  cleanHomePanel,
   getProfile,
   updateProfile
 };
