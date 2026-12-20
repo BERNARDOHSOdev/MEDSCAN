@@ -26,7 +26,7 @@ import { useAuth } from "../context/AuthContext";
 import { fontFamily } from "../constants/theme";
 import { nextChatStep, chatPatch, skipPatch, STEP_PROMPTS, STEP_CHIPS } from "../utils/analysisChat";
 import { attachmentsFromRecords, vitalPrompt } from "../utils/chatVitals";
-import { vitalType } from "../utils/vitalTypes";
+import { VITAL_TYPES, vitalType } from "../utils/vitalTypes";
 import { Sparkline } from "../components/IosKit";
 import {
   DEFAULT_MONITORED_PERSON_ID,
@@ -60,6 +60,15 @@ export default function AnalyzeScreen({ navigation, route }) {
   const [vitalOptions, setVitalOptions] = useState([]);
   const step = nextChatStep(draft.value);
   const [text, setText] = useState("");
+  const [inputHeight, setInputHeight] = useState(INPUT_MIN);
+  const inputRef = useRef(null);
+  // On the web a textarea never shrinks by itself: measure it from zero on every change.
+  useEffect(() => {
+    const element = Platform.OS === "web" ? inputRef.current : null;
+    if (!element?.style) return;
+    element.style.height = "0px";
+    element.style.height = `${Math.min(INPUT_MAX, Math.max(INPUT_MIN, element.scrollHeight))}px`;
+  }, [text]);
   const [attachMenu, setAttachMenu] = useState(false);
   const scrollRef = useRef(null);
   const person = findMonitoredPerson(personId, people);
@@ -235,6 +244,7 @@ export default function AnalyzeScreen({ navigation, route }) {
     if (await draft.clear()) await releaseAttachment(selectedImage).catch(() => {});
     setErrorMessage("");
   }
+  const whenShort = time => { const days = Math.floor((Date.now() - time) / 86400000); return days <= 0 ? "hoje" : days === 1 ? "ontem" : `${days} d`; };
   const whenLabel = time => { const days = Math.floor((Date.now() - time) / 86400000); return days <= 0 ? "hoje" : days === 1 ? "ontem" : `há ${days} dias`; };
   function chooseAttachment(type) { setAttachMenu(false); pickImage(type); }
 
@@ -256,18 +266,19 @@ export default function AnalyzeScreen({ navigation, route }) {
         <View><Text style={styles.startTitle}>Enviar imagem</Text><Text style={styles.startSub}>Pele, lesões, raio-x</Text></View>
       </TouchableOpacity>
     </View>);
-    if (vitalOptions.length) {
+    if (token) {
       thread.push(<Text key="vlabel" style={styles.sectionLabel}>Ou pergunte sobre um sinal seu</Text>);
-      thread.push(<ScrollView key="vitals" horizontal showsHorizontalScrollIndicator={false} style={styles.vitalScroll} contentContainerStyle={styles.vitalRow}>
-        {vitalOptions.map(item => {
-          const type = vitalType(item.typeId);
-          return <TouchableOpacity key={item.typeId} accessibilityRole="button" accessibilityLabel={`Perguntar sobre ${item.title}`} disabled={busy} onPress={() => draft.update({ vital: item, status: "editing" })} style={styles.vitalTile}>
-            <View style={styles.vitalHead}><MaterialCommunityIcons name={type?.icon || "heart-pulse"} size={15} color={type?.color || colors.primary} /><Text style={styles.vitalName}>{item.short}</Text></View>
-            <Text style={styles.vitalValue}>{item.value}<Text style={styles.vitalUnit}> {item.unit}</Text></Text>
-            <Text style={styles.vitalWhen}>{whenLabel(item.time)}</Text>
+      thread.push(<View key="vitals" style={styles.vitalGrid}>
+        {VITAL_TYPES.map(type => {
+          const item = vitalOptions.find(option => option.typeId === type.id);
+          return <TouchableOpacity key={type.id} accessibilityRole="button" accessibilityLabel={item ? `Perguntar sobre ${item.title}` : `${type.title}: sem registro. Registrar`} disabled={busy}
+            onPress={() => item ? draft.update({ vital: item, status: "editing" }) : navigation.navigate("Vitals", { record: type.id, personId })} style={[styles.vitalTile, !item && styles.vitalEmpty]}>
+            <View style={styles.vitalHead}><MaterialCommunityIcons name={type.icon} size={15} color={type.color} /><Text style={styles.vitalName} numberOfLines={1}>{VITAL_LABELS[type.id] || type.short}</Text></View>
+            <Text style={[styles.vitalValue, !item && { color: colors.textMuted }]} numberOfLines={1} adjustsFontSizeToFit>{item ? item.value : "—"}</Text>
+            <Text style={styles.vitalWhen} numberOfLines={1}>{item ? `${item.unit} · ${whenShort(item.time)}` : "Registrar"}</Text>
           </TouchableOpacity>;
         })}
-      </ScrollView>);
+      </View>);
     }
   }
   if (selectedImage) thread.push(mine("image", <View><Image source={{ uri: selectedImage.uri }} style={styles.sentImage} /><Text style={styles.mineText}>{attachmentType === "exam" ? "Exame enviado" : "Imagem enviada"}</Text></View>));
@@ -357,9 +368,12 @@ export default function AnalyzeScreen({ navigation, route }) {
               <MaterialCommunityIcons name={attachMenu ? "close" : "paperclip"} size={22} color={colors.primary} />
             </TouchableOpacity>
             <TextInput
-              style={styles.input}
+              ref={inputRef}
+              style={[styles.input, Platform.OS !== "web" && { height: inputHeight }]}
               value={text}
-              onChangeText={setText}
+              onChangeText={value => { setText(value); if (!value) setInputHeight(INPUT_MIN); }}
+              onContentSizeChange={Platform.OS === "web" ? undefined : event => setInputHeight(Math.min(INPUT_MAX, Math.max(INPUT_MIN, Math.ceil(event.nativeEvent.contentSize.height) + 18)))}
+              numberOfLines={1}
               editable={!busy}
               multiline
               placeholder={step === "describe" ? "Descreva o que está sentindo" : step === "done" ? "Acrescentar algo…" : "Escreva sua resposta"}
@@ -379,6 +393,8 @@ export default function AnalyzeScreen({ navigation, route }) {
   );
 }
 
+const INPUT_MIN = 40, INPUT_MAX = 120;
+const VITAL_LABELS = { heartRate: "Pulso", temperature: "Temp." };
 const createStyles = (colors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
@@ -413,12 +429,12 @@ const createStyles = (colors) => StyleSheet.create({
   startTitle: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "700" },
   startSub: { color: colors.textMuted, fontFamily, fontSize: 12, marginTop: 2 },
   sectionLabel: { marginLeft: 36, marginTop: 4, color: colors.textMuted, fontFamily, fontSize: 12, fontWeight: "700", letterSpacing: 0.4, textTransform: "uppercase" },
-  vitalScroll: { flexGrow: 0, marginLeft: 36, marginRight: -16 },
-  vitalRow: { gap: 8, paddingRight: 16 },
-  vitalTile: { minWidth: 112, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12 },
+  vitalGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 8, marginLeft: 36 },
+  vitalEmpty: { opacity: 0.75 },
+  vitalTile: { width: "32%", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12 },
   vitalHead: { flexDirection: "row", alignItems: "center", gap: 5 },
   vitalName: { color: colors.textMuted, fontFamily, fontSize: 12 },
-  vitalValue: { color: colors.text, fontFamily, fontSize: 18, fontWeight: "700", marginTop: 3 },
+  vitalValue: { color: colors.text, fontFamily, fontSize: 19, fontWeight: "700", marginTop: 3 },
   vitalUnit: { color: colors.textMuted, fontSize: 11, fontWeight: "600" },
   vitalWhen: { color: colors.textMuted, fontFamily, fontSize: 11, marginTop: 1 },
   attach: { backgroundColor: "rgba(255,255,255,0.14)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12, minWidth: 190 },
@@ -444,6 +460,6 @@ const createStyles = (colors) => StyleSheet.create({
   attachText: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "600" },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginHorizontal: 12, marginBottom: 8, padding: 6, borderRadius: 28, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   clip: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  input: { flex: 1, minHeight: 40, maxHeight: 120, paddingVertical: 9, paddingHorizontal: 4, color: colors.text, fontFamily, fontSize: 16, outlineStyle: "none" },
+  input: { flex: 1, minHeight: INPUT_MIN, maxHeight: INPUT_MAX, paddingVertical: 9, paddingHorizontal: 4, color: colors.text, fontFamily, fontSize: 16, outlineStyle: "none" },
   sendButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.hero, alignItems: "center", justifyContent: "center" }
 });
