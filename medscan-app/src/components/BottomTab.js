@@ -59,8 +59,8 @@ const tabs = [
 
 // Same greens as the Início cards.
 const PILL = {
-  light: { deepA: "#0A2722", deepB: "#13493F", accent: "#0F7A66", accentSoft: "#DDF1EA", glass: "rgba(255,255,255,0.78)", edge: null },
-  dark: { deepA: "#0B2621", deepB: "#124A3F", accent: "#6FD8BC", accentSoft: "#14332C", glass: "rgba(16,26,29,0.86)", edge: "rgba(255,255,255,0.06)" }
+  light: { deepA: "#0A2722", deepB: "#13493F", accent: "#0F7A66", accentSoft: "#DDF1EA", addBg: "#0F7A66", addInk: "#FFFFFF", glass: "rgba(255,255,255,0.78)", edge: null },
+  dark: { deepA: "#0B2621", deepB: "#124A3F", accent: "#6FD8BC", accentSoft: "#14332C", addBg: "#1E7564", addInk: "#FFFFFF", glass: "rgba(16,26,29,0.86)", edge: "rgba(255,255,255,0.06)" }
 };
 
 export default function BottomTab({ navigation, active = "Home" }) {
@@ -132,8 +132,8 @@ function AddButton({ pill, styles, onPress }) {
   }
   const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "90deg"] });
   return <Pressable accessibilityRole="button" accessibilityLabel="Registrar" accessibilityHint="Abre atalhos para registrar consulta, sinal vital, remédio e outros" onPress={open} onPressIn={press.onPressIn} onPressOut={press.onPressOut}>
-    <Animated.View style={[styles.addButton, { backgroundColor: pill.accentSoft, transform: [{ scale: press.scale }, { rotate }] }]}>
-      <MaterialCommunityIcons name="plus" size={26} color={pill.accent} />
+    <Animated.View style={[styles.addButton, { backgroundColor: pill.addBg, transform: [{ scale: press.scale }, { rotate }] }]}>
+      <MaterialCommunityIcons name="plus" size={26} color={pill.addInk} />
     </Animated.View>
   </Pressable>;
 }
