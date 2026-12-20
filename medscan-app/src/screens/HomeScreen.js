@@ -144,10 +144,9 @@ export default function HomeScreen({ navigation }) {
     <Text accessibilityRole="header" style={[styles.name, desktop && styles.nameDesktop]} numberOfLines={1}>{shortName(user?.name) || "bem-vindo"}</Text>
   </View>;
   const ask = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Conversar com a IA sobre como você está se sentindo" onPress={() => navigation.navigate("Analyze", { type: "symptoms" })} activeOpacity={0.85} style={[styles.ask, desktop && { flex: 1, marginTop: 0 }]}>
-    <LinearGradient colors={[pal.deepC, pal.deepB, pal.deepA]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFillObject} />
-    <MaterialCommunityIcons name="stethoscope" size={20} color="#9FE8D2" />
+    <MaterialCommunityIcons name="creation" size={19} color={colors.primaryMedium} />
     <Text style={styles.askText} numberOfLines={1}>Como você está se sentindo hoje?</Text>
-    <View style={styles.askGo}><MaterialCommunityIcons name="arrow-right" size={18} color="#0A2722" /></View>
+    <LinearGradient colors={[pal.deepB, pal.deepA]} style={styles.askGo}><MaterialCommunityIcons name="arrow-right" size={18} color="#FFFFFF" /></LinearGradient>
   </TouchableOpacity>;
 
   const heroContent = () => {
@@ -492,9 +491,9 @@ const createStyles = colors => StyleSheet.create({
   nameDesktop: { fontSize: 34, letterSpacing: -1 },
   desktopHead: { flexDirection: "row", alignItems: "flex-end", gap: 24 },
   desktopAsk: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
-  ask: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4, paddingLeft: 16, paddingRight: 7, paddingVertical: 7, borderRadius: 999, overflow: "hidden", backgroundColor: "#13493F", shadowColor: "#0A2722", shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.24, shadowRadius: 20, elevation: 5 },
-  askText: { flex: 1, fontFamily, fontSize: 14.5, fontWeight: "500", color: "#FFFFFF" },
-  askGo: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" },
+  ask: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4, paddingLeft: 16, paddingRight: 7, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.surface, ...soft },
+  askText: { flex: 1, fontFamily, fontSize: 14.5, color: colors.textMuted },
+  askGo: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
   row: { flexDirection: "row", gap: 18, alignItems: "stretch" },
   pair: { flexDirection: "row", gap: 12, alignItems: "stretch" },
   panelHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8, paddingHorizontal: 2 },
