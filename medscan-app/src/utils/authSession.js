@@ -40,7 +40,7 @@ export function saveSession(token, user, remember = true) {
   clearSavedSession();
   if (!token || !user) return false;
   // Only what is needed to reopen the app: the token and the account basics shown on screen.
-  const value = JSON.stringify({ token, user: { id: user.id, name: user.name, email: user.email, age: user.age, whatsapp: user.whatsapp || "", createdAt: user.createdAt } });
+  const value = JSON.stringify({ token, user: { id: user.id, name: user.name, email: user.email, age: user.age, whatsapp: user.whatsapp || "", sex: user.sex || "", createdAt: user.createdAt } });
   try {
     const target = store(remember ? "localStorage" : "sessionStorage");
     if (!target) return false;
