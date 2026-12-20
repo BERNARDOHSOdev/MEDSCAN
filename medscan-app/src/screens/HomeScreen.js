@@ -1,6 +1,6 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -16,7 +16,8 @@ import api from "../api/client";
 import { dailyCare, agendaDateLabel } from "../utils/dailyCare";
 import { careRoutes, localDate } from "../utils/careRecords";
 import { kindColors } from "../utils/kindColors";
-import { formatVital, vitalHistory, vitalType } from "../utils/vitalTypes";
+import { VITAL_TYPES, formatVital, vitalHistory, vitalType } from "../utils/vitalTypes";
+import { GROUPS, MAX_CARDS, PANEL_CARDS, addCard, moveCard, normalizePanel, panelRows, removeCard, replaceCard, toggleVital } from "../utils/homePanel";
 import { dayAndMonth, daysUntil, greetingFor, inDays, initials, measuredAgo, shortName, sparkValues } from "../utils/homeOverview";
 
 const EMPTY = { status: "loading", records: [], doses: [], vitals: [], cycle: null };
@@ -34,6 +35,25 @@ function Ring({ size, stroke, progress, color, track, children }) {
   </View>;
 }
 
+// Edit mode: the card trembles a little, like icons on an iPhone home screen.
+function Jiggle({ on, seed, style, children }) {
+  const value = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let cancelled = false, loop;
+    AccessibilityInfo.isReduceMotionEnabled?.().then(reduce => {
+      if (cancelled || !on || reduce) return;
+      loop = Animated.loop(Animated.sequence([
+        Animated.timing(value, { toValue: 1, duration: 130 + (seed % 3) * 18, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== "web" }),
+        Animated.timing(value, { toValue: -1, duration: 130 + (seed % 3) * 18, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== "web" })
+      ]));
+      loop.start();
+    }).catch(() => {});
+    return () => { cancelled = true; loop?.stop(); value.setValue(0); };
+  }, [on, seed, value]);
+  const rotate = value.interpolate({ inputRange: [-1, 1], outputRange: ["-1deg", "1deg"] });
+  return <Animated.View style={[style, { transform: [{ rotate }] }]}>{children}</Animated.View>;
+}
+
 // Card background like the prototype: a soft radial light over a diagonal gradient.
 export default function HomeScreen({ navigation }) {
   const { colors, styles, isDark } = useAppTheme(createStyles);
@@ -47,6 +67,12 @@ export default function HomeScreen({ navigation }) {
   const [saving, setSaving] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const today = localDate(now);
+  const [custom, setCustom] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [picker, setPicker] = useState(null);
+  const [panelError, setPanelError] = useState("");
+  const [extra, setExtra] = useState({ lab: null, symptom: null });
+  const panel = useMemo(() => normalizePanel(custom, user?.sex), [custom, user?.sex]);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -54,17 +80,20 @@ export default function HomeScreen({ navigation }) {
     if (!token || !user) { setData({ ...EMPTY, status: "guest" }); return () => { active = false; }; }
     const day = localDate(new Date());
     // Relatives with reminders on: their medicines join "Próximo remédio".
-    const relativeCare = api.get("/profile").then(response => {
-      const relatives = (response.data?.profile?.relatives || []).filter(person => person.reminders === true).slice(0, 12);
+    const profileRequest = api.get("/profile").catch(() => null);
+    const relativeCare = profileRequest.then(response => {
+      const relatives = (response?.data?.profile?.relatives || []).filter(person => person.reminders === true).slice(0, 12);
       return Promise.all(relatives.map(person => api.get(`/care?personId=${encodeURIComponent(person.id)}`).then(result => ({ person, data: result.data })).catch(() => null)));
     }).catch(() => []);
     Promise.all([
       api.get("/care?personId=self", { timeout: 60000 }),
       api.get("/monitoring/history?personId=self").catch(() => ({ data: { records: [] } })),
       api.get(`/health/cycle?personId=self&today=${day}`).catch(() => ({ data: null })),
+      profileRequest,
       relativeCare
-    ]).then(([care, history, cycle, relatives]) => {
+    ]).then(([care, history, cycle, profile, relatives]) => {
       if (!active) return;
+      if (profile?.data?.profile) setCustom(profile.data.profile.homePanel || null);
       if (!Array.isArray(care.data?.records) || !Array.isArray(care.data?.doses)) throw new Error("Invalid agenda");
       const others = relatives.filter(item => Array.isArray(item?.data?.records) && Array.isArray(item?.data?.doses));
       setData({ status: "ready", records: [...care.data.records, ...others.flatMap(item => item.data.records.filter(record => record.kind === "medication"))], doses: [...care.data.doses, ...others.flatMap(item => item.data.doses)],
@@ -81,11 +110,30 @@ export default function HomeScreen({ navigation }) {
   const medicationPerson = medication ? medication.record.monitoredPersonId || "self" : "self";
   const medicationOwner = medicationPerson !== "self" ? String(people[medicationPerson] || "").trim().split(/\s+/)[0] : "";
   // Counts in the card are about the person whose medicine it shows.
+  const own = dailyCare(ready ? data.records : [], ready ? data.doses : [], now);
   const routine = dailyCare(ready ? data.records : [], ready ? data.doses : [], now, { medicationPeople: [medicationPerson] });
   const appointment = care.appointment;
   const vaccine = care.vaccine;
   const cycle = data.cycle?.cycleDay ? data.cycle : null;
-  const vitalsShown = ["bloodPressure", "heartRate", "weight"].map(id => { const type = vitalType(id); return { type, history: vitalHistory(data.vitals, type) }; });
+  const vitalsShown = panel.vitals.map(id => { const type = vitalType(id); return { type, history: vitalHistory(data.vitals, type) }; });
+
+  // Exams and symptoms are only fetched when their card is in the panel.
+  const wantLab = panel.items.includes("lab"), wantSymptom = panel.items.includes("symptom");
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    if (!token || !user || (!wantLab && !wantSymptom)) return () => { active = false; };
+    Promise.all([
+      wantLab ? api.get("/health/labs?personId=self").then(response => response.data?.summary?.groups?.[0] || null).catch(() => null) : null,
+      wantSymptom ? api.get("/health/symptoms?personId=self").then(response => response.data?.records || []).catch(() => null) : null
+    ]).then(([lab, symptom]) => { if (active) setExtra({ lab, symptom }); });
+    return () => { active = false; };
+  }, [token, user, wantLab, wantSymptom, revision]));
+
+  const savePanel = next => {
+    setCustom(next);
+    if (!token) return;
+    api.put("/profile", { homePanel: next }).then(() => setPanelError("")).catch(() => setPanelError("Não foi possível salvar o painel. Tente de novo."));
+  };
 
   const openCare = (kind, extra = {}) => navigation.navigate(careRoutes[kind], { section: kind, personId: "self", revision: Date.now(), ...extra });
   const addCare = kind => navigation.navigate(careRoutes[kind], { section: kind, personId: "self", revision: Date.now(), newRecord: Date.now() });
@@ -111,9 +159,10 @@ export default function HomeScreen({ navigation }) {
     <Text accessibilityRole="header" style={[styles.name, desktop && styles.nameDesktop]} numberOfLines={1}>{shortName(user?.name) || "bem-vindo"}</Text>
   </View>;
   const ask = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Conversar com a IA sobre como você está se sentindo" onPress={() => navigation.navigate("Analyze", { type: "symptoms" })} activeOpacity={0.85} style={[styles.ask, desktop && { flex: 1, marginTop: 0 }]}>
-    <MaterialCommunityIcons name="creation" size={19} color={colors.primaryMedium} />
+    <LinearGradient colors={[pal.deepC, pal.deepB, pal.deepA]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFillObject} />
+    <MaterialCommunityIcons name="stethoscope" size={20} color="#9FE8D2" />
     <Text style={styles.askText} numberOfLines={1}>Como você está se sentindo hoje?</Text>
-    <LinearGradient colors={[pal.deepB, pal.deepA]} style={styles.askGo}><MaterialCommunityIcons name="arrow-right" size={18} color="#FFFFFF" /></LinearGradient>
+    <View style={styles.askGo}><MaterialCommunityIcons name="arrow-right" size={18} color="#0A2722" /></View>
   </TouchableOpacity>;
 
   const heroContent = () => {
@@ -161,7 +210,7 @@ export default function HomeScreen({ navigation }) {
   const overview = <LinearGradient colors={[pal.mintA, pal.mintB]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.overview, desktop && styles.fill]}>
     <View style={styles.overviewTop}>
       <Text style={[styles.cardTitle, { color: pal.mintInk }]}>Suas medições</Text>
-      <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Vitals")} style={styles.chip}><Text style={[styles.chipText, { color: pal.mintInk }]}>Ver todas</Text><MaterialCommunityIcons name="chevron-right" size={15} color={pal.mintInk} /></TouchableOpacity>
+      {editing ? null : <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Vitals")} style={styles.chip}><Text style={[styles.chipText, { color: pal.mintInk }]}>Ver todas</Text><MaterialCommunityIcons name="chevron-right" size={15} color={pal.mintInk} /></TouchableOpacity>}
     </View>
     <View style={[styles.cols, desktop && { marginTop: "auto" }]}>
       {vitalsShown.map(({ type, history }, index) => {
@@ -202,6 +251,162 @@ export default function HomeScreen({ navigation }) {
     </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>Registrar menstruação</Text></>}
   </TouchableOpacity>;
 
+  // ---------- the editable panel ----------
+  const smallTile = (key, label, color, icon, onPress, a11y, children) => <TouchableOpacity key={key} accessibilityRole="button" accessibilityLabel={a11y} onPress={onPress} style={[styles.card, styles.tile, styles.fill]}>
+    <View style={styles.tileHead}>{badge(icon, color)}<Text style={styles.tileLabel} numberOfLines={1}>{label}</Text></View>
+    {children}
+  </TouchableOpacity>;
+  const gated = fn => () => signedIn ? fn() : needLogin();
+  const vaccineTile = smallTile("vaccine", "Vacina", tint.vaccine, "needle", gated(() => openCare("vaccine", vaccine ? { agendaDate: vaccine.date } : {})),
+    vaccine ? `Vacina ${vaccine.record.name} ${inDays(daysUntil(vaccine.date, today))}` : "Vacina: ver minha carteira",
+    vaccine ? <>
+      <Text style={styles.tileBig}>{dayAndMonth(vaccine.date).day}<Text style={styles.tileUnit}> {dayAndMonth(vaccine.date).month}</Text></Text>
+      <Text style={styles.tileTitle} numberOfLines={1}>{vaccine.record.name}</Text>
+      <Text style={styles.tileCaption} numberOfLines={1}>{inDays(daysUntil(vaccine.date, today))}</Text>
+    </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>Ver carteira</Text></>);
+  const medsTile = smallTile("meds", "Remédios hoje", tint.medication, "pill", gated(() => openCare("medication", { agendaDate: today })), own.dosesToday ? `${own.takenToday} de ${own.dosesToday} doses tomadas hoje` : "Remédios: nenhuma dose hoje",
+    own.dosesToday ? <>
+      <View style={{ marginTop: 12 }}><Ring size={72} stroke={7} progress={own.takenToday / own.dosesToday} color={tint.medication} track={`${tint.medication}26`}>
+        <Text style={styles.ringNumber}>{own.takenToday}</Text><Text style={styles.ringSmall}>{`DE ${own.dosesToday}`}</Text></Ring></View>
+      <Text style={[styles.tileCaption, { marginTop: "auto", paddingTop: 8 }]} numberOfLines={2}>{medication ? `Próximo às ${medication.time}` : "Tudo certo por hoje"}</Text>
+    </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>Ver rotina</Text></>);
+  const labGroup = extra.lab;
+  const labTile = smallTile("lab", "Último exame", tint.lab, "test-tube", gated(() => navigation.navigate("LabResults", { personId: "self" })), labGroup ? `Último exame: ${labGroup.name}` : "Exames: ver resultados",
+    labGroup ? <>
+      <Text style={styles.tileBig} numberOfLines={1} adjustsFontSizeToFit>{String(labGroup.latest.value).replace(".", ",")}<Text style={styles.tileUnit}> {labGroup.unit || ""}</Text></Text>
+      <Text style={styles.tileTitle} numberOfLines={1}>{labGroup.name}</Text>
+      <Text style={styles.tileCaption} numberOfLines={1}>{labGroup.change == null || labGroup.change === 0 ? "Registrado em " + labGroup.latest.date.split("-").reverse().join("/") : `${labGroup.change > 0 ? "Subiu" : "Caiu"} ${String(Math.abs(labGroup.change)).replace(".", ",")} desde o anterior`}</Text>
+    </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>{signedIn ? "Ver exames" : "Entrar"}</Text></>);
+  const weekAgo = Date.now() - 7 * 86400000;
+  const symptoms = extra.symptom || [];
+  const recentSymptoms = symptoms.filter(item => Date.parse(item.recordedAt) >= weekAgo);
+  const symptomTile = smallTile("symptom", "Sintomas", tint.symptom, "notebook-heart-outline", gated(() => navigation.navigate("SymptomDiary", { personId: "self" })), "Diário de sintomas",
+    symptoms.length ? <>
+      <Text style={styles.tileBig}>{recentSymptoms.length}<Text style={styles.tileUnit}> {recentSymptoms.length === 1 ? "relato" : "relatos"}</Text></Text>
+      <Text style={styles.tileTitle} numberOfLines={1}>Nesta semana</Text>
+      <Text style={styles.tileCaption} numberOfLines={1}>{`Último: ${symptoms[0].symptom}`}</Text>
+    </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>Abrir diário</Text></>);
+  const allergies = data.records.filter(record => record.kind === "allergy" && !record.archived && (record.monitoredPersonId || "self") === "self" && record.status === "active");
+  const allergyTile = smallTile("allergy", "Alergias", tint.allergy, "shield-alert-outline", gated(() => openCare("allergy")), allergies.length ? `${allergies.length} alergias registradas` : "Alergias: nenhuma registrada",
+    allergies.length ? <>
+      <Text style={styles.tileBig}>{allergies.length}</Text>
+      <Text style={styles.tileTitle} numberOfLines={2}>{allergies.slice(0, 3).map(item => item.name).join(", ")}</Text>
+    </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>Registrar</Text></>);
+  const emergencyTile = smallTile("emergency", "Emergência", colors.danger, "card-account-details-star-outline", gated(() => navigation.navigate("EmergencyCard")), "Cartão de emergência",
+    <><Text style={[styles.tileBig, { fontSize: 22, lineHeight: 26 }]}>Cartão</Text><Text style={styles.tileTitle}>Dados para socorro</Text><Text style={styles.tileCaption} numberOfLines={2}>Abre sem desbloquear o celular</Text></>);
+  const vitalTile = id => {
+    const type = vitalType(id), history = vitalHistory(data.vitals, type), latest = history[0];
+    return smallTile(`v_${id}`, type.short, isDark ? type.darkColor : type.color, type.icon,
+      gated(() => navigation.navigate("Vitals", latest ? { type: id } : { record: id })),
+      latest ? `${type.title}: ${formatVital(latest.value, type)} ${type.unit}, ${measuredAgo(latest.time)}` : `${type.title}: sem registro. Registrar`,
+      latest ? <>
+        <Text style={styles.tileBig} numberOfLines={1} adjustsFontSizeToFit>{formatVital(latest.value, type)}<Text style={styles.tileUnit}> {type.unit}</Text></Text>
+        <Sparkline values={sparkValues(history, type.fields[0].key)} color={isDark ? type.darkColor : type.color} />
+        <Text style={styles.tileCaption} numberOfLines={1}>{measuredAgo(latest.time)}</Text>
+      </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>Registrar</Text></>);
+  };
+  const cardNode = id => id === "over" ? overview : id === "appointment" ? appointmentTile : id === "cycle" ? cycleTile : id === "vaccine" ? vaccineTile
+    : id === "meds" ? medsTile : id === "lab" ? labTile : id === "symptom" ? symptomTile : id === "allergy" ? allergyTile : id === "emergency" ? emergencyTile
+    : id.startsWith("v_") ? vitalTile(id.slice(2)) : null;
+  const cardTitle = id => id.startsWith("v_") ? vitalType(id.slice(2))?.title : PANEL_CARDS[id]?.title;
+
+  const frame = (id, index) => {
+    const wide = PANEL_CARDS[id]?.wide;
+    return <Jiggle key={id} on={editing} seed={index} style={[desktop ? (wide ? styles.dWide : styles.dSmall) : styles.fill, { flexDirection: "column" }]}>
+      <View pointerEvents={editing ? "none" : "auto"} style={{ flex: 1, flexDirection: "column" }}>{cardNode(id)}</View>
+      {editing ? <>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Trocar ${cardTitle(id)} por outro card`} onPress={() => setPicker({ swap: id })} style={styles.editHit} />
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Remover ${cardTitle(id)}`} onPress={() => savePanel(removeCard(panel, id))} style={styles.minus}><MaterialCommunityIcons name="minus" size={18} color="#FFFFFF" /></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={wide ? "Escolher medidas" : `Trocar ${cardTitle(id)}`} onPress={() => setPicker(wide ? { vitals: true } : { swap: id })} style={styles.swapBtn}><MaterialCommunityIcons name={wide ? "tune-variant" : "swap-horizontal"} size={16} color={colors.text} /></TouchableOpacity>
+      </> : null}
+      {editing ? <View style={styles.moveRow}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Mover ${cardTitle(id)} para antes`} disabled={index === 0} onPress={() => savePanel(moveCard(panel, id, -1))} style={[styles.moveBtn, index === 0 && { opacity: 0.3 }]}><MaterialCommunityIcons name="chevron-left" size={18} color={colors.text} /></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Mover ${cardTitle(id)} para depois`} disabled={index === panel.items.length - 1} onPress={() => savePanel(moveCard(panel, id, 1))} style={[styles.moveBtn, index === panel.items.length - 1 && { opacity: 0.3 }]}><MaterialCommunityIcons name="chevron-right" size={18} color={colors.text} /></TouchableOpacity>
+        </View> : null}
+    </Jiggle>;
+  };
+  const canAdd = editing && panel.items.length < MAX_CARDS;
+  const addSlot = <TouchableOpacity key="add" accessibilityRole="button" accessibilityLabel="Adicionar card ao painel" onPress={() => setPicker({ add: true })} style={[desktop ? styles.dSmall : styles.fill, styles.addSlot]}>
+    <MaterialCommunityIcons name="plus-circle-outline" size={28} color={colors.primary} /><Text style={styles.addText}>Adicionar card</Text>
+  </TouchableOpacity>;
+  const rows = panelRows(panel.items, editing);
+  const panelGrid = desktop
+    ? <View style={styles.dWrap}>{panel.items.map((id, index) => frame(id, index))}{canAdd ? addSlot : null}</View>
+    : <View style={{ gap: 12 }}>
+      {rows.map((row, r) => {
+        const last = r === rows.length - 1;
+        const fill = row.ids.length === 1 && !row.solo;
+        return <View key={row.ids.join("+")} style={styles.pair}>
+          {row.ids.map(id => frame(id, panel.items.indexOf(id)))}
+          {fill ? (last && canAdd ? addSlot : <View style={styles.fill} />) : null}
+        </View>;
+      })}
+      {canAdd && (!rows.length || rows[rows.length - 1].ids.length === 2 || rows[rows.length - 1].wide) ? <View style={styles.pair}>{addSlot}<View style={styles.fill} /></View> : null}
+    </View>;
+  const emptyPanel = !panel.items.length && !editing;
+  const panelSection = <View style={{ gap: 12 }}>
+    <View style={styles.panelHead}>
+      <Text accessibilityRole="header" style={styles.panelTitle}>Seu painel</Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={editing ? "Concluir edição do painel" : "Editar painel"} onPress={() => signedIn ? setEditing(value => !value) : needLogin()}
+        style={[styles.editBtn, editing && { backgroundColor: pal.deepA }]}>
+        {editing ? null : <MaterialCommunityIcons name="pencil-outline" size={15} color={colors.primary} />}
+        <Text style={[styles.editText, editing && { color: "#FFFFFF" }]}>{editing ? "OK" : "Editar"}</Text>
+      </TouchableOpacity>
+    </View>
+    {editing ? <Text style={styles.panelHint}>Toque num card para trocar. Use as setas para mudar a ordem e o menos para tirar.</Text> : null}
+    {panelError ? <Text accessibilityRole="alert" style={styles.panelError}>{panelError}</Text> : null}
+    {emptyPanel ? <TouchableOpacity accessibilityRole="button" onPress={() => signedIn ? setEditing(true) : needLogin()} style={[styles.card, { alignItems: "center", gap: 6 }]}>
+      <MaterialCommunityIcons name="view-grid-plus-outline" size={28} color={colors.primary} /><Text style={styles.rowTitle}>Seu painel está vazio</Text><Text style={styles.rowSub}>Toque para escolher o que mostrar aqui.</Text>
+    </TouchableOpacity> : panelGrid}
+    {editing ? <TouchableOpacity accessibilityRole="button" onPress={() => savePanel(normalizePanel(null, user?.sex))} style={{ alignSelf: "center", minHeight: 36, justifyContent: "center" }}>
+      <Text style={styles.restore}>Restaurar painel padrão</Text></TouchableOpacity> : null}
+  </View>;
+
+  const pickerOpen = Boolean(picker);
+  const closePicker = () => setPicker(null);
+  const choose = id => {
+    if (picker?.swap) savePanel(replaceCard(panel, picker.swap, id)); else savePanel(addCard(panel, id));
+    closePicker();
+  };
+  const pickerGroups = GROUPS.map(group => ({ group, ids: [...Object.keys(PANEL_CARDS), ...VITAL_TYPES.map(type => `v_${type.id}`)].filter(id => id !== picker?.swap && (id.startsWith("v_") ? "Sinais vitais" : PANEL_CARDS[id].group) === group) }));
+  const sheet = <Modal visible={pickerOpen} transparent animationType="fade" onRequestClose={closePicker}>
+    <View style={styles.backdrop}>
+      <TouchableOpacity accessibilityLabel="Fechar" activeOpacity={1} style={StyleSheet.absoluteFill} onPress={closePicker} />
+      <View style={styles.sheet} accessibilityViewIsModal>
+        <View style={styles.grabber} />
+        <View style={styles.sheetHead}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sheetTitle}>{picker?.vitals ? "Suas medições" : picker?.swap ? `Trocar ${cardTitle(picker.swap)}` : "Adicionar card"}</Text>
+            <Text style={styles.rowSub}>{picker?.vitals ? "Escolha até 3 medidas para o cartão verde" : picker?.swap ? "Escolha o que entra no lugar" : "Escolha o que você quer ver na Início"}</Text>
+          </View>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fechar" onPress={closePicker} style={styles.sheetClose}><MaterialCommunityIcons name="close" size={20} color={colors.textMuted} /></TouchableOpacity>
+        </View>
+        <ScrollView contentContainerStyle={{ paddingBottom: 28 }} showsVerticalScrollIndicator={false}>
+          {picker?.vitals ? <View style={styles.sheetList}>{VITAL_TYPES.map(type => {
+            const on = panel.vitals.includes(type.id), latest = vitalHistory(data.vitals, type)[0], color = isDark ? type.darkColor : type.color;
+            return <TouchableOpacity key={type.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => savePanel(toggleVital(panel, type.id))} style={styles.sheetItem}>
+              {badge(type.icon, color)}
+              <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{type.title}</Text><Text style={styles.rowSub}>{latest ? `${formatVital(latest.value, type)} ${type.unit} · ${measuredAgo(latest.time)}` : "Sem registro ainda"}</Text></View>
+              <View style={[styles.sheetAct, !on && { backgroundColor: pal.soft }]}><MaterialCommunityIcons name={on ? "check" : "plus"} size={18} color={on ? "#FFFFFF" : colors.primary} /></View>
+            </TouchableOpacity>;
+          })}<TouchableOpacity accessibilityRole="button" onPress={closePicker} style={styles.sheetDone}><Text style={styles.sheetDoneText}>Pronto</Text></TouchableOpacity></View>
+          : pickerGroups.map(({ group, ids }) => <View key={group}>
+            <Text style={styles.sheetGroup}>{group}</Text>
+            <View style={styles.sheetList}>{ids.map(id => {
+              const has = panel.items.includes(id), vital = id.startsWith("v_") ? vitalType(id.slice(2)) : null, card = PANEL_CARDS[id];
+              const color = vital ? (isDark ? vital.darkColor : vital.color) : id === "cycle" ? tint.cycle : id === "vaccine" ? tint.vaccine : id === "appointment" ? tint.appointment : id === "lab" ? tint.lab : id === "symptom" ? tint.symptom : id === "allergy" || id === "emergency" ? colors.danger : colors.primary;
+              return <TouchableOpacity key={id} accessibilityRole="button" accessibilityLabel={`${has ? "Já está no painel: " : ""}${cardTitle(id)}`} disabled={has} onPress={() => choose(id)} style={[styles.sheetItem, has && { opacity: 0.5 }]}>
+                {badge(vital ? vital.icon : card.icon, color)}
+                <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{cardTitle(id)}{id === "cycle" && user?.sex !== "female" ? "  · oculto no seu padrão" : ""}</Text><Text style={styles.rowSub} numberOfLines={2}>{has ? "Já está no painel" : vital ? `${vital.title} · último valor e tendência` : card.hint}</Text></View>
+                <View style={[styles.sheetAct, has && { backgroundColor: pal.soft }]}><MaterialCommunityIcons name={has ? "check" : picker?.swap ? "swap-horizontal" : "plus"} size={18} color={has ? colors.primary : "#FFFFFF"} /></View>
+              </TouchableOpacity>;
+            })}</View>
+          </View>)}
+        </ScrollView>
+      </View>
+    </View>
+  </Modal>;
+
   const quickItems = [
     { icon: "file-document-outline", label: "Prontuário", on: true, go: () => navigation.navigate("History") },
     { icon: "card-account-details-star-outline", label: "Emergência", go: () => signedIn ? navigation.navigate("EmergencyCard") : needLogin() },
@@ -230,7 +435,7 @@ export default function HomeScreen({ navigation }) {
   </TouchableOpacity>;
 
   const vaccineDays = vaccine ? daysUntil(vaccine.date, today) : null;
-  const vaccineRow = <TouchableOpacity accessibilityRole="button" style={[styles.rowCard, desktop && styles.fill]}
+  const vaccineRow = panel.items.includes("vaccine") ? null : <TouchableOpacity accessibilityRole="button" style={[styles.rowCard, desktop && styles.fill]}
     accessibilityLabel={vaccine ? `Vacina ${vaccine.record.name} prevista ${inDays(vaccineDays)}` : "Vacinação: ver minha carteira"}
     onPress={() => signedIn ? openCare("vaccine", vaccine ? { agendaDate: vaccine.date } : {}) : needLogin()}>
     <LinearGradient colors={[colors.surface, colors.surface, pal.mintA]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFillObject} />
@@ -261,13 +466,9 @@ export default function HomeScreen({ navigation }) {
           </View>
           <View style={styles.row}>
             <View style={{ flex: 7 }}>{hero}</View>
-            <View style={{ flex: 5 }}>{overview}</View>
+            <View style={{ flex: 5 }}>{quick}</View>
           </View>
-          <View style={styles.row}>
-            <View style={{ flex: 3 }}>{appointmentTile}</View>
-            <View style={{ flex: 3 }}>{cycleTile}</View>
-            <View style={{ flex: 6 }}>{quick}</View>
-          </View>
+          {panelSection}
           <View style={styles.row}>
             <View style={{ flex: 7 }}>{recordCard}</View>
             <View style={{ flex: 5, gap: 18 }}>{vaccineRow}{modeRow}</View>
@@ -277,14 +478,14 @@ export default function HomeScreen({ navigation }) {
           {greeting}
           {ask}
           {hero}
-          {overview}
-          <View style={styles.pair}><View style={{ flex: 1, flexDirection: "column" }}>{appointmentTile}</View><View style={{ flex: 1, flexDirection: "column" }}>{cycleTile}</View></View>
+          {panelSection}
           {quick}
           {recordCard}
           {vaccineRow}
           {modeRow}
         </>}
       </ScrollView>
+      {sheet}
       <BottomTab navigation={navigation} active="Home" />
     </SafeAreaView>
   );
@@ -306,11 +507,40 @@ const createStyles = colors => StyleSheet.create({
   nameDesktop: { fontSize: 34, letterSpacing: -1 },
   desktopHead: { flexDirection: "row", alignItems: "flex-end", gap: 24 },
   desktopAsk: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
-  ask: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4, paddingLeft: 16, paddingRight: 7, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.surface, ...soft },
-  askText: { flex: 1, fontFamily, fontSize: 14.5, color: colors.textMuted },
-  askGo: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  ask: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4, paddingLeft: 16, paddingRight: 7, paddingVertical: 7, borderRadius: 999, overflow: "hidden", backgroundColor: "#13493F", shadowColor: "#0A2722", shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.24, shadowRadius: 20, elevation: 5 },
+  askText: { flex: 1, fontFamily, fontSize: 14.5, fontWeight: "500", color: "#FFFFFF" },
+  askGo: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" },
   row: { flexDirection: "row", gap: 18, alignItems: "stretch" },
   pair: { flexDirection: "row", gap: 12, alignItems: "stretch" },
+  panelHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8, paddingHorizontal: 2 },
+  panelTitle: { fontFamily, fontSize: 19, fontWeight: "600", letterSpacing: -0.3, color: colors.text },
+  editBtn: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 36, paddingHorizontal: 15, borderRadius: 999, backgroundColor: colors.surface, ...soft },
+  editText: { fontFamily, fontSize: 14, fontWeight: "600", color: colors.primary },
+  panelHint: { fontFamily, fontSize: 13, lineHeight: 18, color: colors.textMuted, paddingHorizontal: 2 },
+  panelError: { fontFamily, fontSize: 13, color: colors.danger, paddingHorizontal: 2 },
+  restore: { fontFamily, fontSize: 13, color: colors.textMuted, textDecorationLine: "underline" },
+  dWrap: { flexDirection: "row", flexWrap: "wrap", gap: 18 },
+  dSmall: { flexGrow: 1, flexBasis: 220, maxWidth: 380, minHeight: 170 },
+  dWide: { flexGrow: 2, flexBasis: 460 },
+  editHit: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, borderRadius: 26 },
+  minus: { position: "absolute", top: -8, left: -8, width: 28, height: 28, borderRadius: 14, backgroundColor: "#7C8B86", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  swapBtn: { position: "absolute", top: 10, right: 10, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border },
+  moveRow: { flexDirection: "row", justifyContent: "center", gap: 14, paddingTop: 8 },
+  moveBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border },
+  addSlot: { minHeight: 150, borderRadius: 26, borderWidth: 2, borderStyle: "dashed", borderColor: `${colors.primary}66`, alignItems: "center", justifyContent: "center", gap: 6 },
+  addText: { fontFamily, fontSize: 14, fontWeight: "600", color: colors.primary },
+  backdrop: { flex: 1, backgroundColor: "rgba(5,15,12,0.45)", justifyContent: "flex-end", alignItems: "center" },
+  sheet: { width: "100%", maxWidth: 560, maxHeight: "84%", backgroundColor: colors.background, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 16, paddingTop: 8 },
+  grabber: { alignSelf: "center", width: 38, height: 5, borderRadius: 3, backgroundColor: colors.border, marginBottom: 8 },
+  sheetHead: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 2, paddingBottom: 6 },
+  sheetTitle: { fontFamily, fontSize: 19, fontWeight: "600", color: colors.text },
+  sheetClose: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
+  sheetGroup: { fontFamily, fontSize: 13, fontWeight: "600", color: colors.textMuted, marginTop: 14, marginBottom: 8, paddingHorizontal: 4 },
+  sheetList: { backgroundColor: colors.surface, borderRadius: 20, overflow: "hidden", marginTop: 8, ...soft },
+  sheetItem: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 60, paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  sheetAct: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+  sheetDone: { margin: 12, minHeight: 48, borderRadius: 999, backgroundColor: "#0A2722", alignItems: "center", justifyContent: "center" },
+  sheetDoneText: { fontFamily, fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
 
   hero: { borderRadius: 28, padding: 20, minHeight: 178, overflow: "hidden", shadowColor: "#0A2722", shadowOffset: { width: 0, height: 16 }, shadowOpacity: 0.22, shadowRadius: 30, elevation: 6 },
   heroDesktop: { flex: 1, minHeight: 236, padding: 26 },

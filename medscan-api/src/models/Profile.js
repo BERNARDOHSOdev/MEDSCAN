@@ -26,6 +26,11 @@ const profileSchema = new mongoose.Schema({
     type: Object,
     default: null
   },
+  // Cards the person chose for the Início panel: { items: [...], vitals: [...] }.
+  homePanel: {
+    type: Object,
+    default: null
+  },
   settings: {
     privacy: {
       type: Boolean,

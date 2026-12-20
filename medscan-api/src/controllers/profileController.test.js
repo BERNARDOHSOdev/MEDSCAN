@@ -57,3 +57,22 @@ test('editing or removing an unknown relative is refused, and removal erases onl
     assert.equal(uploadQuery.monitoredPersonId, 'relative-1');
   } finally { Profile.findOne = original.find; Profile.updateOne = original.update; models.forEach((model, index) => { model.deleteMany = original.deletes[index]; }); Analysis.find = original.analyses; }
 });
+
+test('the Início panel layout is cleaned before it is saved', async () => {
+  const { cleanHomePanel } = require('./profileController');
+  assert.deepEqual(cleanHomePanel({ items: ['over', 'cycle', 'cycle', 'hack', 'v_glucose'], vitals: ['weight', 'x'] }), { items: ['over', 'cycle', 'v_glucose'], vitals: ['weight'] });
+  assert.equal(cleanHomePanel({ items: ['over'], vitals: [] }), null);
+  assert.equal(cleanHomePanel('x'), null);
+  const original = { update: User.findByIdAndUpdate, get: User.findById, profile: Profile.findOneAndUpdate };
+  let saved; let status;
+  User.findById = () => ({ select: async () => ({}) });
+  Profile.findOneAndUpdate = async (_filter, data) => { saved = data; return {}; };
+  try {
+    const res = { status(code) { status = code; return this; }, json() { return this; } };
+    await updateProfile({ user: { _id: 'owner' }, body: { homePanel: { items: ['appointment'], vitals: ['heartRate'] } } }, res, error => { throw error; });
+    assert.deepEqual(saved.homePanel, { items: ['appointment'], vitals: ['heartRate'] });
+    saved = null;
+    await updateProfile({ user: { _id: 'owner' }, body: { homePanel: { items: 5 } } }, res, error => { throw error; });
+    assert.equal(status, 400); assert.equal(saved, null);
+  } finally { User.findByIdAndUpdate = original.update; User.findById = original.get; Profile.findOneAndUpdate = original.profile; }
+});
