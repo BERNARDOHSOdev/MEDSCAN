@@ -144,6 +144,8 @@ async function me(req, res, next) {
 async function logoutEverywhere(req, res, next) {
   try {
     await User.updateOne({ _id: req.user._id }, { $inc: { sessionVersion: 1 } });
+    // Signed out everywhere: no device should keep receiving this account's reminders.
+    await require("../models/PushSubscription").deleteMany({ userId: req.user._id });
     res.set("Cache-Control", "no-store");
     return res.status(204).end();
   } catch (error) {

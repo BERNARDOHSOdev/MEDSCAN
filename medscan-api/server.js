@@ -66,6 +66,7 @@ app.use("/api/profile", requireDb, profileRoutes);
 app.use("/api/care", requireDb, require("./src/routes/careRoutes"));
 app.use("/api/health", requireDb, require("./src/routes/healthLogRoutes"));
 app.use("/api/public", requireDb, require("./src/routes/publicRoutes"));
+app.use("/api/push", requireDb, require("./src/routes/pushRoutes"));
 app.use("/api", requireDb, require("./src/routes/featureRoutes"));
 
 app.use(errorHandler);
@@ -73,6 +74,8 @@ app.use(errorHandler);
 async function startServer() {
   if (!process.env.JWT_SECRET || !process.env.JWT_SECRET.trim()) throw new Error("JWT_SECRET deve ser configurado antes de iniciar a API.");
   await connectDB();
+  // Medication / appointment reminders. Does nothing until VAPID keys exist.
+  require("./src/services/pushScheduler").startPushScheduler();
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`MEDSCAN API rodando na porta ${PORT}`);

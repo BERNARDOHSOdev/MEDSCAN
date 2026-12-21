@@ -67,3 +67,17 @@ https://medscan-api-f658.onrender.com/health
 Ative o monitor na véspera ou pouco antes de a feira começar e desative-o quando terminar. Manter a API acordada o mês inteiro consome quase todas as 750 horas gratuitas mensais do Render; por isso o monitor deve ficar ativo somente nos dias do evento.
 
 Antes de criar o monitor, confirme que a rota `/health` responde `200 OK`. Não use `/robots.txt`, pois o Render trata esse caminho de forma especial quando uma instância gratuita está pausada.
+
+## Lembretes no celular (Web Push)
+
+Os lembretes de remédio e de consulta ficam desligados até a **API** (medscan-api) ter estas três variáveis em Environment. O Static Site não precisa de nenhuma mudança: o site busca a chave pública na própria API.
+
+```dotenv
+VAPID_PUBLIC_KEY=<chave pública>
+VAPID_PRIVATE_KEY=<chave privada>
+VAPID_SUBJECT=mailto:<e-mail de contato>
+```
+
+Para gerar um par novo: na pasta `medscan-api`, rode `npx web-push generate-vapid-keys`. Guarde a chave privada só no Render. Trocar as chaves desconecta todos os aparelhos, que precisam ativar os lembretes de novo em Perfil › Notificações.
+
+Sem essas variáveis o app funciona como antes e o painel mostra "Indisponível no momento". Para desligar só o agendador (sem tirar as chaves), defina `PUSH_SCHEDULER=off`. Os horários são calculados no fuso `America/Sao_Paulo`. O `public/sw.js` só recebe notificações e não guarda cache de páginas.

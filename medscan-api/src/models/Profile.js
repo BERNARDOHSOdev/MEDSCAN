@@ -31,6 +31,11 @@ const profileSchema = new mongoose.Schema({
     type: Object,
     default: null
   },
+  // Phone reminder preferences: { medications, leadMinutes, appointments, showNames }.
+  push: {
+    type: Object,
+    default: null
+  },
   settings: {
     privacy: {
       type: Boolean,
