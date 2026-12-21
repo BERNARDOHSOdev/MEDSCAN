@@ -27,22 +27,31 @@ test("the app never receives storage keys", () => {
 });
 
 test("storage signs requests, keeps the bytes and tolerates missing objects", async () => {
+  // Like Backblaze: every upload is a version and a DELETE without id only hides.
   const objects = new Map(), seen = [];
+  let next = 1;
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on("data", chunk => chunks.push(chunk)).on("end", () => {
       seen.push({ method: req.method, auth: req.headers.authorization || "", length: req.headers["content-length"], type: req.headers["content-type"] });
       if (req.url.includes("quebrado")) { res.statusCode = 403; return res.end("<Error/>"); }
-      if (req.method === "PUT") { objects.set(req.url, Buffer.concat(chunks)); return res.end(); }
-      if (req.method === "DELETE") { objects.delete(req.url); res.statusCode = 204; return res.end(); }
-      if (!objects.has(req.url)) { res.statusCode = 404; return res.end("<Error/>"); }
-      return res.end(objects.get(req.url));
+      const url = new URL(req.url, "http://s3"), versions = objects.get(url.pathname) || [];
+      if (req.method === "PUT") { objects.set(url.pathname, [...versions, { id: `v${next++}`, data: Buffer.concat(chunks) }]); return res.end(); }
+      if (req.method === "DELETE") {
+        const id = url.searchParams.get("versionId"), left = id ? versions.filter(item => item.id !== id) : [...versions, { id: `v${next++}`, hidden: true }];
+        if (left.length) objects.set(url.pathname, left); else objects.delete(url.pathname);
+        res.statusCode = 204; return res.end();
+      }
+      const current = versions.at(-1);
+      if (!current || current.hidden) { res.statusCode = 404; return res.end(); }
+      res.setHeader("x-amz-version-id", current.id);
+      return res.end(req.method === "HEAD" ? undefined : current.data);
     });
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const before = { ...process.env };
   // The panel shows the endpoint with the bucket at the end; both forms work.
-  Object.assign(process.env, { R2_ENDPOINT: `http://127.0.0.1:${server.address().port}/medscan-exames`, R2_BUCKET: "medscan-exames", R2_ACCESS_KEY_ID: "id", R2_SECRET_ACCESS_KEY: "segredo" });
+  Object.assign(process.env, { EXAM_S3_ENDPOINT: `http://127.0.0.1:${server.address().port}/medscan-exames`, EXAM_S3_BUCKET: "medscan-exames", EXAM_S3_KEY_ID: "id", EXAM_S3_KEY: "segredo" });
   try {
     assert.equal(storage.mode(), "s3");
     await storage.put("exames/u/1.pdf", pdf.buffer, "application/pdf");
@@ -50,12 +59,30 @@ test("storage signs requests, keeps the bytes and tolerates missing objects", as
     assert.equal(seen[0].length, String(pdf.buffer.length)); assert.equal(seen[0].type, "application/pdf");
     assert.match(seen[0].auth, /^AWS4-HMAC-SHA256 Credential=id\/\d{8}\/auto\/s3\/aws4_request/);
     assert.deepEqual(await storage.get("exames/u/1.pdf"), pdf.buffer);
+    await storage.put("exames/u/1.pdf", pdf.buffer, "application/pdf");
+    await storage.remove("exames/u/1.pdf");
+    assert.equal(objects.size, 0, "nenhuma versão pode sobrar depois de apagar");
     await storage.remove("exames/u/1.pdf");
     assert.equal(await storage.get("exames/u/1.pdf"), null);
     await assert.rejects(storage.put("exames/u/quebrado.pdf", pdf.buffer, "application/pdf"), { status: 503 });
   } finally {
-    for (const name of ["R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"]) if (before[name] === undefined) delete process.env[name]; else process.env[name] = before[name];
+    for (const name of ["EXAM_S3_ENDPOINT", "EXAM_S3_BUCKET", "EXAM_S3_KEY_ID", "EXAM_S3_KEY"]) if (before[name] === undefined) delete process.env[name]; else process.env[name] = before[name];
     server.closeAllConnections(); server.close();
+  }
+});
+
+test("Backblaze gets its own region in the signature, with the endpoint as the panel shows it", async t => {
+  const names = { EXAM_S3_ENDPOINT: "s3.us-east-005.backblazeb2.com", EXAM_S3_BUCKET: "medscan-exames", EXAM_S3_KEY_ID: "id", EXAM_S3_KEY: "segredo" };
+  const before = { ...process.env };
+  let sent;
+  t.mock.method(globalThis, "fetch", async request => { sent = request; return new Response("ok"); });
+  Object.assign(process.env, names);
+  try {
+    await storage.get("exames/u/1.pdf");
+    assert.equal(sent.url, "https://s3.us-east-005.backblazeb2.com/medscan-exames/exames/u/1.pdf");
+    assert.match(sent.headers.get("authorization"), /\/us-east-005\/s3\/aws4_request/);
+  } finally {
+    for (const name of Object.keys(names)) if (before[name] === undefined) delete process.env[name]; else process.env[name] = before[name];
   }
 });
 

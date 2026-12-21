@@ -198,7 +198,7 @@ export default function ExamFilesScreen({ navigation, route }) {
         </View>
         {!form.id && !data?.consent ? <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{ checked: form.consent }} onPress={() => setForm({ ...form, consent: !form.consent })} style={styles.privacy}>
           <MaterialCommunityIcons name={form.consent ? "checkbox-marked" : "checkbox-blank-outline"} size={24} color={colors.primary} />
-          <Text style={[styles.muted, { flex: 1, color: colors.text }]}>Concordo em guardar meus exames no MEDSCAN. Os arquivos ficam em um espaço privado na nuvem (Cloudflare), que pode estar fora do Brasil. Posso baixar ou apagar quando quiser.</Text>
+          <Text style={[styles.muted, { flex: 1, color: colors.text }]}>Concordo em guardar meus exames no MEDSCAN. Os arquivos ficam em um espaço privado na nuvem (Backblaze), fora do Brasil. Posso baixar ou apagar quando quiser.</Text>
         </TouchableOpacity> : null}
       </> : null}
     </Sheet>
