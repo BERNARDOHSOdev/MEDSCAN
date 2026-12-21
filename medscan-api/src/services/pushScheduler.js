@@ -11,7 +11,7 @@ const PushSubscription = require("../models/PushSubscription");
 const PushDelivery = require("../models/PushDelivery");
 const { parts, addDays } = require("./zonedTime");
 const { dueMedicationReminders, dueAppointmentReminders } = require("./reminders");
-const { pushConfig, payloadFor, sendToUser } = require("./push");
+const { ensurePushKeys, pushConfig, payloadFor, sendToUser } = require("./push");
 
 async function claim(key, userId) {
   try { await PushDelivery.create({ key, userId }); return true; }
@@ -42,6 +42,7 @@ async function sendSnoozed(now) {
 
 let running = false;
 async function tick(now = new Date()) {
+  if (mongoose.connection.readyState === 1) await ensurePushKeys();
   if (running || !pushConfig().enabled || mongoose.connection.readyState !== 1) return { skipped: true };
   running = true;
   let sent = 0;

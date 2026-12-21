@@ -121,14 +121,26 @@ test('remédio e consulta: inscrição, envio único, Tomei, Adiar e saída', { 
   assert.equal((await call('POST', '/api/push/action', { body: { token: ownPayload.token, action: 'take' } })).status, 401);
 });
 
-test('sem chaves VAPID o push fica desligado e o resto da API segue igual', { skip }, async () => {
-  const saved = process.env.VAPID_PRIVATE_KEY;
-  delete process.env.VAPID_PRIVATE_KEY;
+test('sem variáveis no Render a API cria e guarda as próprias chaves', { skip }, async () => {
+  const saved = { ...process.env };
+  delete process.env.VAPID_PUBLIC_KEY; delete process.env.VAPID_PRIVATE_KEY; delete process.env.VAPID_SUBJECT;
+  try {
+    const first = await call('GET', '/api/push/config');
+    assert.equal(first.body.enabled, true);
+    const stored = await mongoose.connection.db.collection('app_settings').findOne({ _id: 'vapid' });
+    assert.equal(stored.publicKey, first.body.publicKey);
+    assert.equal((await call('GET', '/api/push/config')).body.publicKey, first.body.publicKey, 'same key every time');
+  } finally { Object.assign(process.env, saved); }
+});
+
+test('PUSH_ENABLED=false desliga o push e o resto da API segue igual', { skip }, async () => {
+  const saved = process.env.PUSH_ENABLED;
+  process.env.PUSH_ENABLED = 'false';
   try {
     const config = await call('GET', '/api/push/config');
     assert.deepEqual(config.body, { enabled: false, publicKey: '' });
     const reg = await call('POST', '/api/auth/register', { body: { name: 'Caio', email: 'caio.push@example.test', birthDate: '1990-05-10', password: 'Senha12345' } });
     assert.equal((await call('POST', '/api/push/subscribe', { token: reg.body.token, body: { subscription: device(9) } })).status, 503);
     assert.deepEqual(await require('../services/pushScheduler').tick(), { skipped: true });
-  } finally { process.env.VAPID_PRIVATE_KEY = saved; }
+  } finally { if (saved === undefined) delete process.env.PUSH_ENABLED; else process.env.PUSH_ENABLED = saved; }
 });

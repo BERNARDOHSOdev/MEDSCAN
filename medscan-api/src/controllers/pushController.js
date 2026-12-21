@@ -5,20 +5,24 @@ const Profile = require("../models/Profile");
 const User = require("../models/User");
 const PushSubscription = require("../models/PushSubscription");
 const PushDelivery = require("../models/PushDelivery");
-const { pushConfig, payloadFor, readActionToken, sendToUser } = require("../services/push");
+const { ensurePushKeys, pushConfig, payloadFor, readActionToken, sendToUser } = require("../services/push");
 const { cleanPrefs, medicationText, nextOwnDose, SNOOZE_MINUTES } = require("../services/reminders");
 const { parts, addDays } = require("../services/zonedTime");
 
 const MAX_DEVICES = 10;
 const invalid = (res, message) => res.status(400).json({ message });
 
-function config(_req, res) {
-  res.set("Cache-Control", "no-store");
-  res.json(pushConfig());
+async function config(_req, res, next) {
+  try {
+    await ensurePushKeys();
+    res.set("Cache-Control", "no-store");
+    res.json(pushConfig());
+  } catch (error) { next(error); }
 }
 
 async function getSettings(req, res, next) {
   try {
+    await ensurePushKeys();
     const [profile, devices] = await Promise.all([Profile.findOne({ userId: req.user._id }).select("push").lean(), PushSubscription.countDocuments({ userId: req.user._id })]);
     res.set("Cache-Control", "no-store");
     res.json({ ...pushConfig(), prefs: cleanPrefs(profile?.push), devices });
@@ -47,6 +51,7 @@ function cleanSubscription(value) {
 
 async function subscribe(req, res, next) {
   try {
+    await ensurePushKeys();
     if (!pushConfig().enabled) return res.status(503).json({ message: "Os lembretes no celular ainda não estão disponíveis." });
     const subscription = cleanSubscription(req.body?.subscription);
     if (!subscription) return invalid(res, "Inscrição de notificação inválida.");
@@ -73,6 +78,7 @@ const lastTest = new Map();
 // dose of one of the person's own medicines, or a plain test when there is none.
 async function sendTest(req, res, next) {
   try {
+    await ensurePushKeys();
     if (!pushConfig().enabled) return res.status(503).json({ message: "Os lembretes no celular ainda não estão disponíveis." });
     const key = String(req.user._id);
     if (Date.now() - (lastTest.get(key) || 0) < 10000) return res.status(429).json({ message: "Aguarde alguns segundos antes de enviar outro teste." });
