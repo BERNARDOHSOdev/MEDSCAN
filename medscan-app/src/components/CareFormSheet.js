@@ -62,7 +62,7 @@ export default function CareFormSheet({ form, setForm, personName, saving, error
       </View>
       <View style={{ gap: 8 }}>
         <Text style={styles.label}>Gravidade (opcional)</Text>
-        <Chips color={tint} options={SEVERITIES.map(id => ({ id, label: id }))} value={form.severity || ""} onChange={value => !saving && set("severity")(value)} color={colors.danger} />
+        <Chips options={SEVERITIES.map(id => ({ id, label: id }))} value={form.severity || ""} onChange={value => !saving && set("severity")(value)} color={colors.danger} />
         <Text style={styles.hint}>Conforme a orientação que você recebeu.</Text>
       </View>
       <View style={styles.pair}>{dateField("date", "Quando foi identificada", "Opcional")}</View>
@@ -110,12 +110,12 @@ export default function CareFormSheet({ form, setForm, personName, saving, error
 // Chips that toggle one time in the "08:00, 20:00" text.
 function TimeChips({ value, onToggle, disabled, color }) {
   const active = timeList(value);
-  return <Chips color={tint} scroll options={QUICK_TIMES.map(id => ({ id, label: id, icon: active.includes(id) ? "check" : undefined }))} multiple value={active} onChange={next => { if (disabled) return; const changed = [...next.filter(id => !active.includes(id)), ...active.filter(id => !next.includes(id))][0]; if (changed) onToggle(changed); }} />;
+  return <Chips color={color} scroll options={QUICK_TIMES.map(id => ({ id, label: id, icon: active.includes(id) ? "check" : undefined }))} multiple value={active} onChange={next => { if (disabled) return; const changed = [...next.filter(id => !active.includes(id)), ...active.filter(id => !next.includes(id))][0]; if (changed) onToggle(changed); }} />;
 }
 // Chips that add or remove a phrase in a free text ("Urticária, Coceira").
 function ToggleChips({ options, text, onChange, disabled, color }) {
   const active = String(text || "").split(",").map(item => item.trim());
-  return <Chips color={tint} options={options.map(id => ({ id, label: id }))} multiple value={active} onChange={next => { if (disabled) return; const changed = [...next.filter(id => !active.includes(id)), ...active.filter(id => !next.includes(id))][0]; if (changed) onChange(toggleListText(text, changed)); }} />;
+  return <Chips color={color} options={options.map(id => ({ id, label: id }))} multiple value={active} onChange={next => { if (disabled) return; const changed = [...next.filter(id => !active.includes(id)), ...active.filter(id => !next.includes(id))][0]; if (changed) onChange(toggleListText(text, changed)); }} />;
 }
 
 const createStyles = colors => StyleSheet.create({
