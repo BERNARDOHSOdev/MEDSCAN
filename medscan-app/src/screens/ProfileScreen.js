@@ -17,10 +17,10 @@ import { useAuth } from "../context/AuthContext";
 import { fontFamily } from "../constants/theme";
 
 const screens = { privacyCenter: "Privacy", emergencyCard: "EmergencyCard" };
-const titles = { edit: "Seus dados", family: "Adicionar familiar", privacy: "Prévias no prontuário", notifications: "Notificações", preferences: "Preferências", help: "Como podemos ajudar?", logout: "Sair da conta?" };
+const titles = { edit: "Seus dados", privacy: "Prévias no prontuário", notifications: "Notificações", preferences: "Preferências", help: "Como podemos ajudar?", logout: "Sair da conta?" };
 const faqs = [
   ["Onde encontro uma análise anterior?", "Abra Prontuário e toque em Sintomas e orientações ou Exames e imagens. Selecione um registro para ver a orientação completa."],
-  ["Como acompanho um familiar?", "Adicione o nome e a idade no perfil. Depois selecione essa pessoa no prontuário ou no monitoramento para consultar os registros dela."],
+  ["Como acompanho um familiar?", "Em Perfil › Minha família, toque em Adicionar. Só o nome é obrigatório; idade, sangue, condições, alergias e remédios ajudam o médico e a IA. Depois escolha a pessoa no prontuário ou no monitoramento, ou toque no nome dela para abrir a ficha."],
   ["Por que uma medição aparece vazia?", "Um traço indica que não há uma medição disponível. No prontuário, use Registrar medição quando o serviço estiver disponível."],
   ["Não consigo acessar meus dados", "Confira sua conexão e tente carregar a página novamente. Se a sessão expirou, entre na conta de novo. Seus registros salvos ficam associados à sua conta."]
 ];
@@ -59,8 +59,11 @@ export default function ProfileScreen({ navigation, route }) {
     return () => { active = false; };
   }, [token, revision]));
   useEffect(() => {
-    if (route.params?.openFamilyForm && data) { open("family"); navigation.setParams({ openFamilyForm: false }); }
-  }, [route.params?.openFamilyForm, data]);
+    if (route.params?.openFamilyForm) { navigation.setParams({ openFamilyForm: false }); navigation.navigate("RelativeForm"); }
+  }, [route.params?.openFamilyForm]);
+  useEffect(() => {
+    if (route.params?.notice) { setNotice(route.params.notice); navigation.setParams({ notice: undefined }); }
+  }, [route.params?.notice]);
   const person = data?.user || user || {};
   const relatives = data?.profile?.relatives || [];
   function open(key) {
@@ -71,10 +74,10 @@ export default function ProfileScreen({ navigation, route }) {
   async function save() {
     if (saving) return;
     let payload;
-    if (modal === "edit" || modal === "family") {
+    if (modal === "edit") {
       if (!name.trim()) { setSaveError("Informe o nome."); return; }
       if (age.trim() && (!Number.isInteger(Number(age)) || Number(age) < 0 || Number(age) > 120)) { setSaveError("Informe uma idade entre 0 e 120 anos."); return; }
-      payload = modal === "edit" ? { name: name.trim(), age: age.trim() ? Number(age) : null } : { relatives: [...relatives, { id: `relative-${Date.now()}`, name: name.trim(), age: age.trim() ? Number(age) : null, relation: "Familiar monitorado", icon: "account-heart" }] };
+      payload = { name: name.trim(), age: age.trim() ? Number(age) : null };
     } else payload = { settings: draft };
     setSaving(true); setSaveError("");
     try {
@@ -98,7 +101,7 @@ export default function ProfileScreen({ navigation, route }) {
     finally { setSaving(false); }
   }
   const initials = (person.name || "Você").trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase();
-  const editable = ["edit", "family", "privacy", "notifications", "preferences"].includes(modal);
+  const editable = ["edit", "privacy", "notifications", "preferences"].includes(modal);
   const go = key => screens[key] ? navigation.navigate(token ? screens[key] : "Login", token ? undefined : { returnToPrevious: true }) : ["help", "preferences"].includes(key) || token ? open(key) : navigation.navigate("Login", { returnToPrevious: true });
   const waiting = key => !["help", "preferences"].includes(key) && !screens[key] && Boolean(token) && !data;
   async function changeTheme(mode) {
@@ -135,14 +138,14 @@ export default function ProfileScreen({ navigation, route }) {
     <SectionTitle title="Seu cuidado" colors={colors} />
     <View style={s.pair}>
       {[["heart-pulse", tint.rose, "Monitoramento", "Acompanhar medições", "Abrir", () => navigation.navigate("Monitoring"), false],
-        ["account-group-outline", tint.teal, "Minha família", data ? `${relatives.length} ${relatives.length === 1 ? "pessoa cadastrada" : "pessoas cadastradas"}` : "Pessoas que você cuida", "Adicionar", () => token ? open("family") : navigation.navigate("Login", { returnToPrevious: true }), Boolean(token) && !data]
+        ["account-group-outline", tint.teal, "Minha família", data ? `${relatives.length} ${relatives.length === 1 ? "pessoa cadastrada" : "pessoas cadastradas"}` : "Pessoas que você cuida", "Adicionar", () => token ? navigation.navigate("RelativeForm") : navigation.navigate("Login", { returnToPrevious: true }), false]
       ].map(([icon, color, title, text, action, onPress, disabled]) => <TouchableOpacity key={title} accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.card, s.shortcut]}>
         <RoundIcon name={icon} color={color} size={44} iconSize={21} />
         <Text style={s.rowTitle}>{title}</Text><Text style={s.muted}>{text}</Text>
         <View style={s.shortcutGo}><Text style={s.link}>{action}</Text><View style={[s.goDark, { backgroundColor: pal.deepA }]}><Icon name="arrow-right" size={16} color="#FFFFFF" /></View></View>
       </TouchableOpacity>)}
     </View>
-    {relatives.length ? <View style={s.familyList}>{relatives.map(relative => <View key={relative.id} style={s.familyChip}><Icon name="account-outline" size={15} color={colors.primary} /><Text style={s.familyName}>{relative.name}</Text></View>)}</View> : null}
+    {relatives.length ? <View style={s.familyList}>{relatives.map(relative => <TouchableOpacity key={relative.id} accessibilityRole="button" accessibilityLabel={`Abrir ficha de ${relative.name}`} onPress={() => navigation.navigate("Relative", { id: relative.id })} style={s.familyChip}><Icon name="account-heart-outline" size={15} color={colors.primary} /><Text style={s.familyName}>{relative.name}</Text>{relative.relation ? <Text style={s.familyRelation}>{relative.relation}</Text> : null}<Icon name="chevron-right" size={15} color={colors.textMuted} /></TouchableOpacity>)}</View> : null}
     <TouchableOpacity accessibilityRole="button" onPress={() => go("emergencyCard")} style={[s.card, s.emergency]}>
       <LinearGradient colors={[colors.surface, isDark ? "#2A1C1F" : "#FBEDEE"]} start={{ x: 0.3, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <RoundIcon name="card-account-details-star-outline" color={tint.red} size={50} iconSize={23} />
@@ -182,7 +185,7 @@ export default function ProfileScreen({ navigation, route }) {
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.backdrop}><SafeAreaView style={s.sheet}>
         <View style={s.sheetHeader}><Text style={s.sheetTitle}>{titles[modal]}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Fechar" disabled={saving} onPress={() => setModal("")}><Icon name="close" size={24} color={colors.primary} /></TouchableOpacity></View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.sheetBody}>
-          {modal === "edit" || modal === "family" ? <><Text style={s.muted}>{modal === "family" ? "Adicione uma pessoa para organizar o acompanhamento dela." : person.email}</Text><Input label="Nome" value={name} onChangeText={setName} placeholder="Nome completo" /><Input label="Idade (opcional)" value={age} onChangeText={setAge} keyboardType="number-pad" placeholder="Idade em anos" /></> : null}
+          {modal === "edit" ? <><Text style={s.muted}>{person.email}</Text><Input label="Nome" value={name} onChangeText={setName} placeholder="Nome completo" /><Input label="Idade (opcional)" value={age} onChangeText={setAge} keyboardType="number-pad" placeholder="Idade em anos" /></> : null}
           {modal === "ai" ? <AiConsentPanel /> : null}
           {modal === "privacy" ? <><SettingSwitch title="Ocultar prévias de saúde" description="Esconde os títulos das análises nas listas do prontuário e da central. Os detalhes continuam acessíveis ao abrir um registro." value={draft.appPreferences?.hideHealthPreviews === true} onValueChange={value => preference("hideHealthPreviews", value)} /><View style={s.tip}><Icon name="information-outline" size={22} color={colors.primary} /><Text style={[s.muted, s.copy]}>Esta opção altera a exibição das listas. Ao terminar de usar um aparelho compartilhado, saia da sua conta.</Text></View></> : null}
           {modal === "notifications" ? <><SettingSwitch title="Atualizações na central" description="Mostra suas análises recentes na página Notificações. Esta opção não ativa notificações push no celular." value={draft.notifications !== false} onValueChange={value => setDraft(current => ({ ...current, notifications: value }))} /><Button title="Salvar e abrir central" variant="soft" loading={saving} onPress={async () => { if (await save()) navigation.navigate("Notifications"); }} /></> : null}
@@ -230,7 +233,8 @@ const createStyles = (colors) => StyleSheet.create({
   link: { fontFamily, fontSize: 13, fontWeight: "600", color: colors.primary },
   familyList: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginHorizontal: 2 },
   familyChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: colors.surface, borderRadius: 999, ...softShadow },
-  familyName: { fontFamily, fontSize: 12.5, fontWeight: "500", color: colors.text },
+  familyName: { fontFamily, fontSize: 12.5, fontWeight: "600", color: colors.text },
+  familyRelation: { fontFamily, fontSize: 12, color: colors.textMuted },
   list: { backgroundColor: colors.surface, borderRadius: 22, overflow: "hidden", ...softShadow },
   row: { flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: 14, gap: 12, minHeight: 66 },
   divider: { position: "absolute", top: 0, left: 70, right: 0, height: 1, backgroundColor: colors.border },

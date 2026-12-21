@@ -48,5 +48,6 @@ const profileSchema = new mongoose.Schema({
 });
 
 profileSchema.index({ "emergencyCard.publicId": 1 }, { sparse: true });
+profileSchema.index({ "relatives.emergencyCard.publicId": 1 }, { sparse: true });
 
 module.exports = mongoose.model("Profile", profileSchema);

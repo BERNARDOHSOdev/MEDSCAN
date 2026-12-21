@@ -77,3 +77,16 @@ test("local dates cross midnight and the year boundary without UTC day shifts", 
   assert.equal(agendaDateLabel("2026-12-31", evening), "Hoje");
   assert.equal(agendaDateLabel("2027-01-03", evening), "03/01/2027");
 });
+
+test("remédios de familiares com lembrete entram na agenda, os outros não", () => {
+  const now = new Date(2026, 11, 19, 7, 0);
+  const records = [
+    { _id: "a", kind: "medication", status: "active", name: "Losartana", dose: "50 mg", times: ["08:00"], monitoredPersonId: "relative-1" },
+    { _id: "b", kind: "medication", status: "active", name: "Outro", dose: "1", times: ["07:30"], monitoredPersonId: "relative-2" },
+    { _id: "c", kind: "appointment", status: "scheduled", name: "Cardio", date: "2026-12-20", time: "09:00", monitoredPersonId: "relative-1" }
+  ];
+  assert.equal(dailyCare(records, [], now).medication, null);
+  const care = dailyCare(records, [], now, { medicationPeople: ["self", "relative-1"] });
+  assert.equal(care.medication.record.name, "Losartana");
+  assert.equal(care.appointment, null);
+});

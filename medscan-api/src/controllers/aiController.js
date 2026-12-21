@@ -1,6 +1,8 @@
 const Analysis = require("../models/Analysis");
 const { analyzeMedicalData } = require("../services/aiService");
 const { resolveAnalysisContext } = require("../services/analysisContext");
+const { personInfo } = require("../services/people");
+const { aiPersonProfile } = require("../services/relatives");
 const guards = require("../services/aiGuards");
 const { detectEmergency, emergencyResult } = require("../services/emergencyRules");
 const fs = require("fs/promises");
@@ -30,8 +32,10 @@ async function analyze(req, res, next) {
       }
     }
 
+    const person = emergency ? null : aiPersonProfile(await personInfo(req.user, context.monitoredPersonId || "self").catch(() => null));
     const result = emergency ? emergencyResult(emergency) : await analyzeMedicalData({
       symptoms,
+      person,
       followUpContext: context.followUpContext,
       image: file
         ? {

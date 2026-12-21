@@ -79,24 +79,39 @@ export default function HomeScreen({ navigation }) {
     setNow(new Date());
     if (!token || !user) { setData({ ...EMPTY, status: "guest" }); return () => { active = false; }; }
     const day = localDate(new Date());
+    // Relatives with reminders on: their medicines join "Próximo remédio".
+    const profileRequest = api.get("/profile").catch(() => null);
+    const relativeCare = profileRequest.then(response => {
+      const relatives = (response?.data?.profile?.relatives || []).filter(person => person.reminders === true).slice(0, 12);
+      return Promise.all(relatives.map(person => api.get(`/care?personId=${encodeURIComponent(person.id)}`).then(result => ({ person, data: result.data })).catch(() => null)));
+    }).catch(() => []);
     Promise.all([
       api.get("/care?personId=self", { timeout: 60000 }),
       api.get("/monitoring/history?personId=self").catch(() => ({ data: { records: [] } })),
       api.get(`/health/cycle?personId=self&today=${day}`).catch(() => ({ data: null })),
-      api.get("/profile").catch(() => null)
-    ]).then(([care, history, cycle, profile]) => {
+      profileRequest,
+      relativeCare
+    ]).then(([care, history, cycle, profile, relatives]) => {
       if (!active) return;
       if (profile?.data?.profile) setCustom(profile.data.profile.homePanel || null);
       if (!Array.isArray(care.data?.records) || !Array.isArray(care.data?.doses)) throw new Error("Invalid agenda");
-      setData({ status: "ready", records: care.data.records, doses: care.data.doses,
+      const others = relatives.filter(item => Array.isArray(item?.data?.records) && Array.isArray(item?.data?.doses));
+      setData({ status: "ready", records: [...care.data.records, ...others.flatMap(item => item.data.records.filter(record => record.kind === "medication"))], doses: [...care.data.doses, ...others.flatMap(item => item.data.doses)],
+        people: Object.fromEntries(others.map(item => [item.person.id, item.person.name])),
         vitals: Array.isArray(history.data?.records) ? history.data.records : [], cycle: cycle.data?.summary || null });
     }).catch(() => { if (active) setData({ ...EMPTY, status: "error" }); });
     return () => { active = false; };
   }, [token, user, revision]));
 
   const ready = data.status === "ready";
-  const care = dailyCare(ready ? data.records : [], ready ? data.doses : [], now);
+  const people = (ready && data.people) || {};
+  const care = dailyCare(ready ? data.records : [], ready ? data.doses : [], now, { medicationPeople: ["self", ...Object.keys(people)] });
   const medication = care.medication;
+  const medicationPerson = medication ? medication.record.monitoredPersonId || "self" : "self";
+  const medicationOwner = medicationPerson !== "self" ? String(people[medicationPerson] || "").trim().split(/\s+/)[0] : "";
+  // Counts in the card are about the person whose medicine it shows.
+  const own = dailyCare(ready ? data.records : [], ready ? data.doses : [], now);
+  const routine = dailyCare(ready ? data.records : [], ready ? data.doses : [], now, { medicationPeople: [medicationPerson] });
   const appointment = care.appointment;
   const vaccine = care.vaccine;
   const cycle = data.cycle?.cycleDay ? data.cycle : null;
@@ -129,7 +144,7 @@ export default function HomeScreen({ navigation }) {
     if (!medication || saving) return;
     setSaving(true);
     try { await api.post(`/care/${medication.record._id}/doses`, { date: medication.date, time: medication.time }); setRevision(value => value + 1); }
-    catch (_) { openCare("medication", { agendaDate: medication.date }); }
+    catch (_) { openCare("medication", { agendaDate: medication.date, personId: medicationPerson }); }
     finally { setSaving(false); }
   }
 
@@ -162,25 +177,25 @@ export default function HomeScreen({ navigation }) {
       <View style={styles.heroActions}><TouchableOpacity accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={styles.pillWhite}><MaterialCommunityIcons name="refresh" size={17} color="#0A2722" /><Text style={styles.pillWhiteText}>Tentar de novo</Text></TouchableOpacity></View>
     </>;
     if (!medication) return <>
-      <Text style={styles.heroLabel}>{care.pendingEarlier ? "Remédios de hoje" : "Próximo remédio"}</Text>
-      <Text style={styles.heroTitle}>{care.pendingEarlier ? "Horários sem confirmação" : "Nenhum horário programado"}</Text>
-      <Text style={[styles.heroSub, styles.heroText]}>{care.pendingEarlier ? "Confira na sua rotina o que já foi tomado." : "Adicione sua receita e o MEDSCAN mostra o próximo horário aqui."}</Text>
-      <View style={styles.heroActions}><TouchableOpacity accessibilityRole="button" onPress={() => care.pendingEarlier ? openCare("medication", { agendaDate: today }) : addCare("medication")} style={styles.pillWhite}>
-        <MaterialCommunityIcons name={care.pendingEarlier ? "calendar-check-outline" : "plus"} size={17} color="#0A2722" /><Text style={styles.pillWhiteText}>{care.pendingEarlier ? "Ver rotina" : "Adicionar remédio"}</Text></TouchableOpacity></View>
+      <Text style={styles.heroLabel}>{routine.pendingEarlier ? "Remédios de hoje" : "Próximo remédio"}</Text>
+      <Text style={styles.heroTitle}>{routine.pendingEarlier ? "Horários sem confirmação" : "Nenhum horário programado"}</Text>
+      <Text style={[styles.heroSub, styles.heroText]}>{routine.pendingEarlier ? "Confira na sua rotina o que já foi tomado." : "Adicione sua receita e o MEDSCAN mostra o próximo horário aqui."}</Text>
+      <View style={styles.heroActions}><TouchableOpacity accessibilityRole="button" onPress={() => routine.pendingEarlier ? openCare("medication", { agendaDate: today }) : addCare("medication")} style={styles.pillWhite}>
+        <MaterialCommunityIcons name={routine.pendingEarlier ? "calendar-check-outline" : "plus"} size={17} color="#0A2722" /><Text style={styles.pillWhiteText}>{routine.pendingEarlier ? "Ver rotina" : "Adicionar remédio"}</Text></TouchableOpacity></View>
     </>;
     const isToday = medication.date === today;
     return <>
-      <Text style={styles.heroLabel}>{isToday ? "Próximo remédio" : `Próximo remédio · ${agendaDateLabel(medication.date, now).toLowerCase()}`}</Text>
+      <Text style={styles.heroLabel}>{[medicationOwner ? `Próximo remédio de ${medicationOwner}` : "Próximo remédio", isToday ? null : agendaDateLabel(medication.date, now).toLowerCase()].filter(Boolean).join(" · ")}</Text>
       <Text style={[styles.heroTime, desktop && styles.heroTimeDesktop]}>{medication.time}</Text>
       <Text style={[styles.heroMed, styles.heroText]} numberOfLines={1}>{medication.record.name}</Text>
       <Text style={[styles.heroSub, styles.heroText]} numberOfLines={1}>{medication.record.dose || "Dose não informada"}</Text>
-      {care.pendingEarlier ? <Text style={styles.heroNote}>{`${care.pendingEarlier} ${care.pendingEarlier === 1 ? "horário anterior sem confirmação" : "horários anteriores sem confirmação"}`}</Text> : null}
+      {routine.pendingEarlier ? <Text style={styles.heroNote}>{`${routine.pendingEarlier} ${routine.pendingEarlier === 1 ? "horário anterior sem confirmação" : "horários anteriores sem confirmação"}`}</Text> : null}
       <View style={styles.heroActions}>
-        {isToday ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Registrar que tomei ${medication.record.name} das ${medication.time}`} disabled={saving} onPress={markTaken} style={styles.pillWhite}>
-          {saving ? <ActivityIndicator size="small" color="#0A2722" /> : <MaterialCommunityIcons name="check" size={17} color="#0A2722" />}<Text style={styles.pillWhiteText}>Tomei</Text>
+        {isToday ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={medicationOwner ? `Registrar que ${medicationOwner} tomou ${medication.record.name} das ${medication.time}` : `Registrar que tomei ${medication.record.name} das ${medication.time}`} disabled={saving} onPress={markTaken} style={styles.pillWhite}>
+          {saving ? <ActivityIndicator size="small" color="#0A2722" /> : <MaterialCommunityIcons name="check" size={17} color="#0A2722" />}<Text style={styles.pillWhiteText}>{medicationOwner ? "Tomou" : "Tomei"}</Text>
         </TouchableOpacity> : null}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ver rotina de remédios" onPress={() => openCare("medication", { agendaDate: medication.date })} style={styles.pillGlass}>
-          <Text style={styles.pillGlassText}>{care.dosesToday ? `${care.takenToday} de ${care.dosesToday} hoje` : "Ver rotina"}</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ver rotina de remédios" onPress={() => openCare("medication", { agendaDate: medication.date, personId: medicationPerson })} style={styles.pillGlass}>
+          <Text style={styles.pillGlassText}>{routine.dosesToday ? `${routine.takenToday} de ${routine.dosesToday} hoje` : "Ver rotina"}</Text>
         </TouchableOpacity>
       </View>
     </>;
@@ -248,10 +263,10 @@ export default function HomeScreen({ navigation }) {
       <Text style={styles.tileTitle} numberOfLines={1}>{vaccine.record.name}</Text>
       <Text style={styles.tileCaption} numberOfLines={1}>{inDays(daysUntil(vaccine.date, today))}</Text>
     </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>Ver carteira</Text></>);
-  const medsTile = smallTile("meds", "Remédios hoje", tint.medication, "pill", gated(() => openCare("medication", { agendaDate: today })), care.dosesToday ? `${care.takenToday} de ${care.dosesToday} doses tomadas hoje` : "Remédios: nenhuma dose hoje",
-    care.dosesToday ? <>
-      <View style={{ marginTop: 12 }}><Ring size={72} stroke={7} progress={care.takenToday / care.dosesToday} color={tint.medication} track={`${tint.medication}26`}>
-        <Text style={styles.ringNumber}>{care.takenToday}</Text><Text style={styles.ringSmall}>{`DE ${care.dosesToday}`}</Text></Ring></View>
+  const medsTile = smallTile("meds", "Remédios hoje", tint.medication, "pill", gated(() => openCare("medication", { agendaDate: today })), own.dosesToday ? `${own.takenToday} de ${own.dosesToday} doses tomadas hoje` : "Remédios: nenhuma dose hoje",
+    own.dosesToday ? <>
+      <View style={{ marginTop: 12 }}><Ring size={72} stroke={7} progress={own.takenToday / own.dosesToday} color={tint.medication} track={`${tint.medication}26`}>
+        <Text style={styles.ringNumber}>{own.takenToday}</Text><Text style={styles.ringSmall}>{`DE ${own.dosesToday}`}</Text></Ring></View>
       <Text style={[styles.tileCaption, { marginTop: "auto", paddingTop: 8 }]} numberOfLines={2}>{medication ? `Próximo às ${medication.time}` : "Tudo certo por hoje"}</Text>
     </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>Ver rotina</Text></>);
   const labGroup = extra.lab;

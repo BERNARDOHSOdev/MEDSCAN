@@ -132,7 +132,7 @@ export default function MonitoringScreen({ navigation }) {
         <View style={[styles.ring, current && styles.ringOn]}><View style={[styles.avatarBig, { backgroundColor: current ? pal.deepA : colors.background }]}><Text style={[styles.avatarBigText, current && { color: "#BDF3E2" }]}>{initials(person.id === "self" ? user?.name || "Você" : person.name)}</Text></View></View>
         <Text style={styles.personName} numberOfLines={1}>{person.id === "self" ? "Você" : String(person.name).split(" ")[0]}</Text>
       </TouchableOpacity>; })}
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Adicionar familiar" onPress={() => navigation.navigate("Profile", { openFamilyForm: true })} style={styles.person}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Adicionar familiar" onPress={() => navigation.navigate("RelativeForm")} style={styles.person}>
         <View style={styles.ring}><View style={[styles.avatarBig, styles.addAvatar]}><MaterialCommunityIcons name="plus" size={24} color={colors.textMuted} /></View></View>
         <Text style={styles.personName}>Adicionar</Text>
       </TouchableOpacity>

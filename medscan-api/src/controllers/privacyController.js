@@ -33,8 +33,8 @@ const CATEGORIES = {
 };
 const DELETABLE = ["analyses", "vitals", "labs", "symptoms", "cycle", "shares"];
 
-async function removeUploads(userId) {
-  const files = await Analysis.find({ userId, privateUploadOwner: userId, imageUrl: { $regex: "^/uploads/" } }).select("imageUrl").lean();
+async function removeUploads(userId, extra = {}) {
+  const files = await Analysis.find({ userId, ...extra, privateUploadOwner: userId, imageUrl: { $regex: "^/uploads/" } }).select("imageUrl").lean();
   await Promise.all(files.map(({ imageUrl }) => {
     const name = path.basename(imageUrl);
     return /^[a-zA-Z0-9-]+\.(?:png|jpg|jpeg|webp|pdf)$/i.test(name) ? fs.unlink(path.join(uploadsDir, name)).catch(() => {}) : null;
@@ -108,4 +108,4 @@ async function deleteAccount(req, res, next) {
   } catch (error) { next(error); }
 }
 
-module.exports = { summary, exportData, deleteCategory, deleteAccount, CATEGORIES, DELETABLE };
+module.exports = { summary, exportData, deleteCategory, deleteAccount, removeUploads, CATEGORIES, DELETABLE };

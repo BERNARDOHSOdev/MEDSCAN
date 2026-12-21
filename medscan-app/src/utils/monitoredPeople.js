@@ -1,3 +1,4 @@
+import { ageFromBirthDate } from "./relativeForm.js";
 export const DEFAULT_MONITORED_PERSON_ID = "self";
 export const MONITORED_PERSON_STORAGE_KEY = "medscan.monitoredPersonId";
 
@@ -25,7 +26,7 @@ export function normalizeRelative(relative = {}) {
     ...relative,
     id: relative.id || `relative-${Date.now()}`,
     name: relative.name || "Familiar",
-    age: relative.age || null,
+    age: relative.birthDate ? ageFromBirthDate(relative.birthDate) : relative.age ?? null,
     relation: relative.relation || "Familiar monitorado",
     status: relative.status || "Estavel",
     icon: relative.icon || "account-heart",

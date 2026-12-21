@@ -1,5 +1,9 @@
 const User = require("../models/User");
 const Profile = require("../models/Profile");
+const { cleanRelative } = require("../services/relatives");
+const { CATEGORIES, removeUploads } = require("./privacyController");
+
+const MAX_RELATIVES = 12;
 
 const PANEL_ITEMS = ["over", "appointment", "cycle", "vaccine", "meds", "lab", "symptom", "allergy", "emergency",
   "v_bloodPressure", "v_heartRate", "v_spo2", "v_temperature", "v_weight", "v_waist", "v_glucose"];
@@ -37,7 +41,8 @@ async function getProfile(req, res, next) {
 
 async function updateProfile(req, res, next) {
   try {
-    const { name, email, age, verified, relatives, settings, homePanel } = req.body;
+    // Relatives have their own routes below, with validation.
+    const { name, email, age, verified, settings, homePanel } = req.body;
     const panel = homePanel === undefined ? undefined : homePanel === null ? null : cleanHomePanel(homePanel);
     if (panel === null && homePanel !== null) return res.status(400).json({ message: "Painel da Início inválido." });
 
@@ -58,7 +63,6 @@ async function updateProfile(req, res, next) {
       { userId: req.user._id },
       {
         ...(typeof verified === "boolean" ? { verified } : {}),
-        ...(relatives ? { relatives } : {}),
         ...(settings ? { settings } : {}),
         ...(panel !== undefined ? { homePanel: panel } : {})
       },
@@ -76,8 +80,60 @@ async function updateProfile(req, res, next) {
   }
 }
 
+function badRequest(res, error) {
+  if (error.status === 400) { res.status(400).json({ message: error.message }); return true; }
+  return false;
+}
+
+async function createRelative(req, res, next) {
+  try {
+    const profile = await Profile.findOne({ userId: req.user._id }).lean();
+    const relatives = profile?.relatives || [];
+    if (relatives.length >= MAX_RELATIVES) return res.status(400).json({ message: `Você pode acompanhar até ${MAX_RELATIVES} familiares.` });
+    let relative;
+    try { relative = cleanRelative(req.body); } catch (error) { if (badRequest(res, error)) return; throw error; }
+    await Profile.findOneAndUpdate({ userId: req.user._id }, { $push: { relatives: relative }, $setOnInsert: { userId: req.user._id } }, { upsert: true });
+    return res.status(201).json(relative);
+  } catch (error) { next(error); }
+}
+
+async function updateRelative(req, res, next) {
+  try {
+    const profile = await Profile.findOne({ userId: req.user._id }).lean();
+    const current = profile?.relatives?.find(person => person.id === req.params.id);
+    if (!current) return res.status(404).json({ message: "Familiar não encontrado." });
+    let relative;
+    try { relative = cleanRelative(req.body, current); } catch (error) { if (badRequest(res, error)) return; throw error; }
+    if (req.body?.rotateEmergencyLink === true && relative.emergencyCard) {
+      relative.emergencyCard = { ...relative.emergencyCard, publicId: require("crypto").randomBytes(12).toString("base64url"), accessCount: 0, lastAccessAt: null };
+    }
+    await Profile.updateOne({ userId: req.user._id, "relatives.id": current.id }, { $set: { "relatives.$": relative } });
+    return res.json(relative);
+  } catch (error) { next(error); }
+}
+
+// Removing a relative erases every record kept about them, so nothing is
+// left behind without a person to show it under.
+async function deleteRelative(req, res, next) {
+  try {
+    if (req.body?.confirm !== true) return res.status(400).json({ message: "Confirme a remoção." });
+    const userId = req.user._id;
+    const profile = await Profile.findOne({ userId }).lean();
+    const current = profile?.relatives?.find(person => person.id === req.params.id);
+    if (!current) return res.status(404).json({ message: "Familiar não encontrado." });
+    const scope = { userId, monitoredPersonId: current.id };
+    await removeUploads(userId, { monitoredPersonId: current.id });
+    const results = await Promise.all(Object.values(CATEGORIES).filter(({ model }) => model.schema?.path("monitoredPersonId")).map(({ model }) => model.deleteMany(scope)));
+    await Profile.updateOne({ userId }, { $pull: { relatives: { id: current.id } } });
+    return res.json({ deleted: results.reduce((sum, result) => sum + (result?.deletedCount || 0), 0) });
+  } catch (error) { next(error); }
+}
+
 module.exports = {
   cleanHomePanel,
   getProfile,
-  updateProfile
+  updateProfile,
+  createRelative,
+  updateRelative,
+  deleteRelative
 };

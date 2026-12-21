@@ -147,7 +147,7 @@ export default function HistoryScreen({ navigation, route }) {
       <View style={[styles.avatar, selected && styles.avatarActive]}><Text style={[styles.avatarText, selected && styles.onDark]}>{item.id === "self" ? initials(user?.name || "Você") : initials(item.name)}</Text></View>
       <Text style={[styles.personName, selected && styles.onDark]}>{item.id === "self" ? "Você" : item.name}</Text>
     </TouchableOpacity>; })}
-    <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Profile", { openFamilyForm: true })} style={[styles.person, styles.add]}><MaterialCommunityIcons name="plus" size={18} color={colors.primary} /><Text style={[styles.personName, { color: colors.primary }]}>Familiar</Text></TouchableOpacity>
+    <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("RelativeForm")} style={[styles.person, styles.add]}><MaterialCommunityIcons name="plus" size={18} color={colors.primary} /><Text style={[styles.personName, { color: colors.primary }]}>Familiar</Text></TouchableOpacity>
   </ScrollView>;
 
   const hero = <View style={[styles.hero, heroShadow]}>
