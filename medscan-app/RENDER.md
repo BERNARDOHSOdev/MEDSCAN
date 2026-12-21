@@ -70,14 +70,8 @@ Antes de criar o monitor, confirme que a rota `/health` responde `200 OK`. Não 
 
 ## Lembretes no celular (Web Push)
 
-Os lembretes de remédio e de consulta ficam desligados até a **API** (medscan-api) ter estas três variáveis em Environment. O Static Site não precisa de nenhuma mudança: o site busca a chave pública na própria API.
+Não precisa configurar nada. Na primeira vez, a API cria um par de chaves VAPID e guarda no MongoDB (coleção `app_settings`, documento `vapid`). Todas as instâncias usam o mesmo par. O Static Site busca a chave pública na própria API.
 
-```dotenv
-VAPID_PUBLIC_KEY=<chave pública>
-VAPID_PRIVATE_KEY=<chave privada>
-VAPID_SUBJECT=mailto:<e-mail de contato>
-```
+Opcional: para usar chaves próprias, defina na API `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY` (gere com `npx web-push generate-vapid-keys` na pasta `medscan-api`) e, se quiser, `VAPID_SUBJECT` (`mailto:` ou URL https). Trocar as chaves desconecta os aparelhos, que precisam ativar os lembretes de novo em Perfil › Notificações.
 
-Para gerar um par novo: na pasta `medscan-api`, rode `npx web-push generate-vapid-keys`. Guarde a chave privada só no Render. Trocar as chaves desconecta todos os aparelhos, que precisam ativar os lembretes de novo em Perfil › Notificações.
-
-Sem essas variáveis o app funciona como antes e o painel mostra "Indisponível no momento". Para desligar só o agendador (sem tirar as chaves), defina `PUSH_SCHEDULER=off`. Os horários são calculados no fuso `America/Sao_Paulo`. O `public/sw.js` só recebe notificações e não guarda cache de páginas.
+Para desligar tudo, defina `PUSH_ENABLED=false`: o painel passa a mostrar "Indisponível no momento" e o app segue igual. Para desligar só o agendador, `PUSH_SCHEDULER=off`. Os horários são calculados no fuso `America/Sao_Paulo`. O `public/sw.js` só recebe notificações e não guarda cache de páginas.
