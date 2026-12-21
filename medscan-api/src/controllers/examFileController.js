@@ -86,7 +86,7 @@ async function update(req, res, next) {
     let details;
     try { details = exams.cleanDetails({ name: file.name, type: file.type, date: file.date, lab: file.lab, ...req.body }, clientToday(req.body.today)); }
     catch (error) { return answerBadRequest(res, error); }
-    const saved = await ExamFile.findOneAndUpdate({ _id: file._id, userId: req.user._id }, { $set: { ...details, monitoredPersonId: personId } }, { new: true, runValidators: true }).lean();
+    const saved = await ExamFile.findOneAndUpdate({ _id: file._id, userId: req.user._id }, { $set: { ...details, monitoredPersonId: personId } }, { returnDocument: "after", runValidators: true }).lean();
     if (!saved) return notFound(res);
     // Values typed from this document follow it to the right person.
     if (personId !== file.monitoredPersonId) await LabResult.updateMany({ userId: req.user._id, examFileId: file._id }, { $set: { monitoredPersonId: personId } });

@@ -67,7 +67,7 @@ async function updateProfile(req, res, next) {
         ...(settings ? { settings } : {}),
         ...(panel !== undefined ? { homePanel: panel } : {})
       },
-      { new: true, upsert: true }
+      { returnDocument: "after", upsert: true }
     );
 
     const user = await User.findById(req.user._id).select("-password");

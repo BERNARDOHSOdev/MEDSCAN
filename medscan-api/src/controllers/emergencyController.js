@@ -58,7 +58,7 @@ async function publicCard(req, res, next) {
     res.set("Cache-Control", "no-store");
     const id = req.params.publicId;
     if (typeof id !== "string" || !/^[A-Za-z0-9_-]{16}$/.test(id)) return res.status(404).json({ message: "Cartão de emergência não encontrado ou desativado." });
-    const profile = await Profile.findOneAndUpdate({ "emergencyCard.publicId": id, "emergencyCard.enabled": true }, { $inc: { "emergencyCard.accessCount": 1 }, $set: { "emergencyCard.lastAccessAt": new Date() } }, { new: true }).lean();
+    const profile = await Profile.findOneAndUpdate({ "emergencyCard.publicId": id, "emergencyCard.enabled": true }, { $inc: { "emergencyCard.accessCount": 1 }, $set: { "emergencyCard.lastAccessAt": new Date() } }, { returnDocument: "after" }).lean();
     if (!profile) {
       const card = await relativeCard(id);
       return card ? res.json(card) : res.status(404).json({ message: "Cartão de emergência não encontrado ou desativado." });
@@ -74,7 +74,7 @@ async function relativeCard(id) {
   const profile = await Profile.findOneAndUpdate(
     { relatives: { $elemMatch: { "emergencyCard.publicId": id, "emergencyCard.enabled": true } } },
     { $inc: { "relatives.$[person].emergencyCard.accessCount": 1 }, $set: { "relatives.$[person].emergencyCard.lastAccessAt": new Date() } },
-    { new: true, arrayFilters: [{ "person.emergencyCard.publicId": id }] }
+    { returnDocument: "after", arrayFilters: [{ "person.emergencyCard.publicId": id }] }
   ).lean();
   const person = profile?.relatives?.find(item => item.emergencyCard?.publicId === id && item.emergencyCard?.enabled === true);
   if (!person) return null;

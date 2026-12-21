@@ -61,7 +61,7 @@ async function save(req, res, next) {
       values.examFileId = file._id;
     }
     const record = existing
-      ? await kind.model.findOneAndUpdate({ _id: existing._id, userId: req.user._id }, { $set: values }, { new: true, runValidators: true })
+      ? await kind.model.findOneAndUpdate({ _id: existing._id, userId: req.user._id }, { $set: values }, { returnDocument: "after", runValidators: true })
       : await kind.model.create({ ...values, userId: req.user._id, monitoredPersonId: personId });
     return res.status(existing ? 200 : 201).json(record);
   } catch (error) { next(error); }

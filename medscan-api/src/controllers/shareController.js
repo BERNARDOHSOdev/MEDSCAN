@@ -60,7 +60,7 @@ async function list(req, res, next) {
 async function revoke(req, res, next) {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Link não encontrado." });
-    const link = await ShareLink.findOneAndUpdate({ _id: req.params.id, userId: req.user._id, revokedAt: null }, { $set: { revokedAt: new Date() } }, { new: true }).lean();
+    const link = await ShareLink.findOneAndUpdate({ _id: req.params.id, userId: req.user._id, revokedAt: null }, { $set: { revokedAt: new Date() } }, { returnDocument: "after" }).lean();
     if (!link) return res.status(404).json({ message: "Link não encontrado ou já encerrado." });
     return res.json(ownerView(link));
   } catch (error) { next(error); }
