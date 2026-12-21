@@ -1,6 +1,7 @@
+import Columns from "../components/Columns";
 import React, { useCallback, useMemo, useState } from "react";
 import { CircleButton, HeroBackground, PALETTE, PageHeader, RoundIcon, SectionTitle, Sparkline, heroShadow, softShadow } from "../components/IosKit";
-import { useDesktop, desktopPage } from "../utils/responsive";
+import { useDesktop, desktopPage, desktopWide, dialogBackdrop, dialogSheet } from "../utils/responsive";
 import { sparkValues } from "../utils/homeOverview";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -88,6 +89,10 @@ export default function VitalsScreen({ navigation, route }) {
   const back = () => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Monitoring");
   const fab = (label, onPress) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.fab, { backgroundColor: isDark ? pal.deepC : pal.deepA }]}><MaterialCommunityIcons name="plus" size={20} color="#FFFFFF" /><Text style={styles.fabText}>Registrar</Text></TouchableOpacity>;
 
+  const chooseVital = () => token ? setPicker(true) : navigation.navigate("Login", { returnToPrevious: true });
+  // On a computer the button sits in the page header instead of floating.
+  const register = (label, onPress) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.headerButton, { backgroundColor: isDark ? pal.deepC : pal.deepA }]}><MaterialCommunityIcons name="plus" size={20} color="#FFFFFF" /><Text style={styles.fabText}>Registrar</Text></TouchableOpacity>;
+
   if (type) {
     const all = vitalHistory(records, type);
     const items = vitalHistory(records, type, period);
@@ -98,9 +103,10 @@ export default function VitalsScreen({ navigation, route }) {
     const change = latest && previous ? latest.value[mainKey] - previous.value[mainKey] : null;
     const context = latest ? contextOf(latest.record.context) : null;
     return <SafeAreaView style={[styles.safe, desktop && desktopPage]} edges={["top", "left", "right"]}>
-      <ScrollView contentContainerStyle={[styles.content, desktop && styles.contentDesktop]}>
-        <View style={styles.topbar}><CircleButton icon="arrow-left" label="Voltar para sinais vitais" onPress={() => navigation.setParams({ type: undefined })} colors={colors} /></View>
-        <PageHeader eyebrow={personName || "Sinais vitais"} title={type.title} colors={colors} desktop={desktop} />
+      <ScrollView contentContainerStyle={[styles.content, desktop && desktopWide]}>
+        {desktop ? null : <View style={styles.topbar}><CircleButton icon="arrow-left" label="Voltar para sinais vitais" onPress={() => navigation.setParams({ type: undefined })} colors={colors} /></View>}
+        <PageHeader eyebrow={personName || "Sinais vitais"} title={type.title} colors={colors} desktop={desktop} onBack={() => navigation.setParams({ type: undefined })} right={desktop ? register(`Registrar ${type.title}`, () => startRecording(type)) : null} />
+        <Columns left={<>
         <View style={[styles.hero, heroShadow]}>
           <HeroBackground pal={pal} />
           <View style={styles.heroLabelRow}><View style={styles.glassIcon}><MaterialCommunityIcons name={type.icon} size={17} color="#FFFFFF" /></View><Text style={styles.heroLabel}>Última medição</Text></View>
@@ -121,7 +127,8 @@ export default function VitalsScreen({ navigation, route }) {
           {loading ? <ActivityIndicator color={colors.primary} style={{ paddingVertical: 40 }} /> : items.length ? <TrendChart items={items} type={type} color={color} /> : <Text style={[styles.muted, { paddingVertical: 32, textAlign: "center" }]}>Sem medições neste período.</Text>}
         </View>
 
-        <SectionTitle title="Histórico" colors={colors} />
+        </>} right={<>
+        <SectionTitle title="Histórico" colors={colors} first={desktop} />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <View style={styles.list}>
           {items.map((item, index) => { const itemContext = contextOf(item.record.context); return <View key={String(item.record._id)} style={styles.row}>
@@ -136,24 +143,25 @@ export default function VitalsScreen({ navigation, route }) {
           {!loading && !items.length ? <Text style={[styles.muted, { padding: 16 }]}>Nenhum registro neste período.</Text> : null}
         </View>
         <Text style={styles.footnote}>Valores informados por você, sem verificação de aparelho. Não substituem avaliação profissional.</Text>
+        </>} />
       </ScrollView>
-      {fab(`Registrar ${type.title}`, () => startRecording(type))}
+      {desktop ? null : fab(`Registrar ${type.title}`, () => startRecording(type))}
       <BottomTab navigation={navigation} active="Monitoring" />
       {modal}
     </SafeAreaView>;
   }
 
   return <SafeAreaView style={[styles.safe, desktop && desktopPage]} edges={["top", "left", "right"]}>
-    <ScrollView contentContainerStyle={[styles.content, desktop && styles.contentDesktop]}>
-      <View style={styles.topbar}><CircleButton icon="arrow-left" label="Voltar" onPress={back} colors={colors} /></View>
-      <PageHeader eyebrow={personName || "Acompanhe sua evolução"} title="Sinais vitais" colors={colors} desktop={desktop} />
+    <ScrollView contentContainerStyle={[styles.content, desktop && desktopWide]}>
+      {desktop ? null : <View style={styles.topbar}><CircleButton icon="arrow-left" label="Voltar" onPress={back} colors={colors} /></View>}
+      <PageHeader eyebrow={personName || "Acompanhe sua evolução"} title="Sinais vitais" colors={colors} desktop={desktop} onBack={back} right={desktop ? register("Registrar sinal vital", chooseVital) : null} />
       {!token ? <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Login", { returnToPrevious: true })} style={[styles.card, styles.login]}><RoundIcon name="account-lock-outline" color={colors.primary} size={42} iconSize={20} /><Text style={styles.loginText}>Entre na sua conta para registrar medições</Text><MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} /></TouchableOpacity> : error ? <Text style={styles.error}>{error}</Text> : null}
-      <View style={styles.grid}>
+      <View style={[styles.grid, desktop && styles.gridDesktop]}>
         {VITAL_TYPES.map(item => {
           const history = vitalHistory(records, item);
           const latest = history[0];
           const color = tint(item);
-          return <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityLabel={`${item.title}: ${latest ? `${formatVital(latest.value, item)} ${item.unit}` : "sem registros"}`} onPress={() => latest ? navigation.setParams({ type: item.id }) : startRecording(item)} style={[styles.card, styles.tile, { width: desktop ? "31.8%" : "48.3%" }]}>
+          return <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityLabel={`${item.title}: ${latest ? `${formatVital(latest.value, item)} ${item.unit}` : "sem registros"}`} onPress={() => latest ? navigation.setParams({ type: item.id }) : startRecording(item)} style={[styles.card, styles.tile, desktop ? styles.tileDesktop : { width: "48.3%" }]}>
             <View style={styles.tileHead}><RoundIcon name={item.icon} color={color} size={32} iconSize={17} /><Text style={styles.tileLabel} numberOfLines={1}>{item.short}</Text>
               {latest ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Registrar ${item.title}`} onPress={() => startRecording(item)} hitSlop={8} style={[styles.addSmall, { backgroundColor: `${color}1F` }]}><MaterialCommunityIcons name="plus" size={16} color={color} /></TouchableOpacity> : null}
             </View>
@@ -165,10 +173,10 @@ export default function VitalsScreen({ navigation, route }) {
       </View>
       <Text style={styles.footnote}>Os valores aparecem no resumo para consulta em PDF, junto com o contexto de cada medição.</Text>
     </ScrollView>
-    {fab("Registrar sinal vital", () => token ? setPicker(true) : navigation.navigate("Login", { returnToPrevious: true }))}
-    {picker ? <TouchableOpacity activeOpacity={1} onPress={() => setPicker(false)} style={styles.sheetBackdrop}>
-      <View style={styles.sheet}>
-        <View style={styles.grabber} />
+    {desktop ? null : fab("Registrar sinal vital", chooseVital)}
+    {picker ? <TouchableOpacity activeOpacity={1} onPress={() => setPicker(false)} style={[styles.sheetBackdrop, desktop && dialogBackdrop]}>
+      <View style={[styles.sheet, desktop && dialogSheet]}>
+        {desktop ? null : <View style={styles.grabber} />}
         <Text style={styles.sheetTitle}>O que você quer registrar?</Text>
         <View style={styles.sheetGrid}>{VITAL_TYPES.map(item => <TouchableOpacity key={item.id} accessibilityRole="button" onPress={() => { setPicker(false); setRecording(item); }} style={styles.sheetItem}>
           <RoundIcon name={item.icon} color={tint(item)} size={54} iconSize={24} />
@@ -184,7 +192,9 @@ export default function VitalsScreen({ navigation, route }) {
 const createStyles = colors => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   content: { width: "100%", maxWidth: 520, alignSelf: "center", paddingHorizontal: 18, paddingTop: 10, paddingBottom: 170, gap: 12 },
-  contentDesktop: { maxWidth: 780, paddingTop: 34, paddingHorizontal: 32, paddingBottom: 60 },
+  headerButton: { flexDirection: "row", alignItems: "center", gap: 6, height: 44, paddingHorizontal: 18, borderRadius: 999 },
+  gridDesktop: { gap: 16, justifyContent: "flex-start" },
+  tileDesktop: { flexGrow: 1, flexBasis: "22%", minHeight: 178, padding: 18 },
   topbar: { flexDirection: "row", alignItems: "center", marginTop: 4 },
   card: { backgroundColor: colors.surface, borderRadius: 26, padding: 16, ...softShadow },
   list: { backgroundColor: colors.surface, borderRadius: 22, overflow: "hidden", ...softShadow },

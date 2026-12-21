@@ -1,5 +1,6 @@
+import Columns from "../components/Columns";
 import { useAppTheme } from "../context/ThemeContext";
-import { useDesktop, desktopPage } from "../utils/responsive";
+import { useDesktop, useWide, desktopPage, desktopWide } from "../utils/responsive";
 import React, { useEffect, useState, useRef } from "react";
 import { Image, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -42,7 +43,7 @@ function Section({ title, icon, text, items, alert }) {
 export default function ResultScreen({ navigation, route }) {
   const { colors, styles, isDark } = useAppTheme(createStyles);
   const pal = isDark ? PALETTE.dark : PALETTE.light;
-  const desktop = useDesktop();
+  const desktop = useDesktop(), wide = useWide();
   const scrollRef = useRef(null);
   const analysis = route.params?.analysis;
   const { user, token } = useAuth();
@@ -121,23 +122,59 @@ export default function ResultScreen({ navigation, route }) {
   const urgent = !isLocal && risk === "Alto";
   const imageUri = route.params?.imageUri || (attachmentPath ? (Platform.OS === "web" ? protectedImage : `${API_ORIGIN}${attachmentPath}`) : null);
   const imageSource = imageUri ? { uri: imageUri, ...(Platform.OS !== "web" && !route.params?.imageUri && token ? { headers: { Authorization: `Bearer ${token}` } } : {}) } : null;
+  const back = () => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("History");
   const questions = report.questionsForClinician || [];
-  return (
-    <SafeAreaView style={[styles.safe, desktop && desktopPage]} edges={["top", "left", "right"]}>
-      <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, desktop && styles.contentDesktop]}>
-        <View style={styles.topbar}>
-          <CircleButton icon="arrow-left" label="Voltar" onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("History")} colors={colors} />
-        </View>
-        <PageHeader eyebrow={isLocal ? "Registro anterior · orientação local" : "Entenda o relato e os próximos passos"} title="Sua orientação" colors={colors} desktop={desktop} />
-        <View style={styles.body}>
-        {isLocal ? <Text style={styles.legacy}>Este registro foi gerado por regras locais ou demonstração, sem análise do Gemini. Faça uma nova análise para obter uma orientação atualizada.</Text> : null}
-        {result.emergency ? <View accessibilityRole="alert" style={styles.emergency}>
-          <View style={styles.overviewTop}><MaterialCommunityIcons name="phone-alert" size={24} color="white" /><Text style={styles.eyebrow}>POSSÍVEL EMERGÊNCIA</Text></View>
-          <Text style={styles.emergencyTitle}>Ligue 192 agora</Text>
-          <Text style={styles.emergencyCopy}>Seu relato menciona: {(result.emergency.signs || []).join(", ").toLowerCase()}. Não espere pelo aplicativo.</Text>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ligar para o SAMU, 192" onPress={() => Linking.openURL("tel:192")} style={styles.callButton}><MaterialCommunityIcons name="phone" size={22} color="#B42318" /><Text style={styles.callText}>Ligar para o SAMU · 192</Text></TouchableOpacity>
-          {result.emergency.selfHarm ? <TouchableOpacity accessibilityRole="button" onPress={() => Linking.openURL("tel:188")} style={[styles.callButton, { backgroundColor: "#FFFFFF22" }]}><MaterialCommunityIcons name="hand-heart-outline" size={22} color="white" /><Text style={[styles.callText, { color: "white" }]}>Conversar com o CVV · 188</Text></TouchableOpacity> : null}
-        </View> : null}
+  // The same blocks in one column on the phone and in two on a computer.
+  const alerts = <>
+    <Section title="Sinais de alerta: procure atendimento se aparecerem" icon="alert-outline" items={report.redFlags} alert />
+  </>;
+  const summaryButton = <>
+    <Button title="Resumo para levar à consulta" icon="file-document-outline" variant="outline" onPress={() => navigation.navigate("ConsultationSummary", { analysisId: analysis._id, personId: analysis.monitoredPersonId || "self" })} />
+  </>;
+  const timeline = <>
+    <CaseTimeline key={String(analysis._id)} versions={versions} selectedId={analysis._id} loading={timelineLoading} error={timelineError} onRetry={() => setTimelineRevision(value => value + 1)} disabled={saving} onSelect={version => navigation.setParams({ analysis: version, caseVersions: versions, imageUri: null })} />
+  </>;
+  const told = <>
+    {analysis.symptoms ? <Section title="O que você contou" icon="message-text-outline" text={analysis.symptoms} /> : null}
+  </>;
+  const attachment = <>
+    {imageSource ? <Image accessibilityLabel="Imagem enviada para análise" source={imageSource} style={styles.image} resizeMode="contain" onError={() => setAttachmentError("O anexo não está disponível. Isso pode acontecer depois que o serviço é reiniciado; a orientação desta análise continua salva.")} /> : null}
+    {attachmentError && !route.params?.imageUri ? <Text accessibilityRole="alert" style={styles.formError}>{attachmentError}</Text> : null}
+  </>;
+  const reading = <>
+    <Section title="Entendendo o seu relato" icon="text-box-outline" text={report.summary} />
+    <Section title="O que isso pode significar" icon="lightbulb-outline" text={result.details || analysis.details} />
+    <Section title="Pontos relevantes" icon="clipboard-check-outline" items={report.relevantFindings} />
+    <Section title="Possíveis explicações" icon="magnify" items={report.possibleExplanations} />
+    <Section title="Observações da imagem" icon="image-outline" text={result.visualFindings} />
+  </>;
+  const nextSteps = <>
+    <Section title="O que fazer agora" icon="check-circle-outline" items={report.nextSteps} />
+    <Section title="Quando buscar atendimento" icon="hospital-building" text={report.whenToSeekCare} />
+  </>;
+  const ask = <>
+    {questions.length ? <Section title="Para entender melhor" icon="comment-question-outline" items={questions} /> : null}
+    <View style={[styles.card, { gap: 14 }]}>
+      <View style={[styles.sectionHeading, { marginBottom: 0 }]}><RoundIcon name="message-plus-outline" color={colors.primary} size={36} iconSize={18} /><Text style={styles.sectionTitle}>Adicionar uma informação</Text></View>
+      <Text style={styles.hint}>Responda às perguntas ou conte o que mudou. A nova orientação ficará junto desta no prontuário, sem apagar a anterior. Imagens anteriores não são reavaliadas neste complemento de texto.</Text>
+      {versions.length > 1 && String(versions.at(-1)?._id) !== String(analysis._id) ? <Text style={styles.hint}>Você está vendo um registro anterior. Este complemento usará o relato daquela versão como base.</Text> : null}
+      {questions.length ? <Text style={styles.hint}>Para responder às perguntas acima, use os números: 1 — sua resposta; 2 — sua resposta. Elas serão enviadas junto com o complemento.</Text> : null}
+      <Text style={styles.hint} accessibilityLiveRegion="polite">{!draft.ready ? "Recuperando rascunho…" : draft.notice || "O complemento será salvo como rascunho neste dispositivo."}</Text>
+      {draft.value.status === "interrupted" ? <Text style={styles.hint}>Tentativa anterior não confirmada. Confira o prontuário antes de enviar novamente. Seu texto foi mantido.</Text> : null}
+      <Input editable={!saving && draft.ready} label="O que você quer acrescentar?" value={addition} onChangeText={setAddition} multiline placeholder={questions.length ? "1 — Minha resposta…\n2 — Minha resposta…" : "Ex.: começou ontem à noite e piora quando caminho…"} />
+      {!!addition && !saving ? <Button title="Descartar complemento" variant="outline" onPress={() => draft.clear()} /> : null}
+      {error ? <Text accessibilityRole="alert" style={styles.formError}>{error}</Text> : null}
+      <Button style={desktop ? { alignSelf: "flex-start" } : undefined} title="Atualizar orientação" icon="creation" loading={saving} disabled={!analysis._id || !draft.ready} onPress={complement} />
+      {saving ? <Text style={styles.hint}>Estamos analisando o complemento. Em caso de instabilidade, tentaremos novamente automaticamente. Aguarde até dois minutos.</Text> : null}
+    </View>
+  </>;
+  const limits = <>
+    <Section title="Limites desta orientação" icon="information-outline" text={report.limitations} />
+  </>;
+  const mapButton = <>
+    <Button title="Buscar atendimento no mapa" icon="map-marker-outline" variant="outline" onPress={() => Linking.openURL("https://www.google.com/maps/search/hospitais+perto+de+mim")} />
+  </>;
+  const overview = <>
         <View style={[styles.overview, heroShadow]}>
           {urgent ? <GlowBackground from="#963F31" to="#5A2118" glow="#C8644F" /> : <HeroBackground pal={pal} />}
           <View style={styles.overviewTop}><View style={styles.glassIcon}><MaterialCommunityIcons name={urgent ? "alert-circle-outline" : "creation"} size={18} color="white" /></View><Text style={styles.eyebrow}>{urgent ? "Atenção ao próximo passo" : "Leitura do seu relato"}</Text></View>
@@ -147,35 +184,24 @@ export default function ResultScreen({ navigation, route }) {
           <Text style={styles.limit}>Orientação informativa, sem confirmação de diagnóstico.</Text>
           <Text style={styles.limit}>{timelineDate(analysis.createdAt)}{versions.length > 1 ? ` · ${String(versions.at(-1)?._id) === String(analysis._id) ? "Registro mais recente" : "Registro anterior"}` : ""}</Text>
         </View>
-        <Section title="Sinais de alerta: procure atendimento se aparecerem" icon="alert-outline" items={report.redFlags} alert />
-        <Button title="Resumo para levar à consulta" icon="file-document-outline" variant="outline" onPress={() => navigation.navigate("ConsultationSummary", { analysisId: analysis._id, personId: analysis.monitoredPersonId || "self" })} />
-        <CaseTimeline key={String(analysis._id)} versions={versions} selectedId={analysis._id} loading={timelineLoading} error={timelineError} onRetry={() => setTimelineRevision(value => value + 1)} disabled={saving} onSelect={version => navigation.setParams({ analysis: version, caseVersions: versions, imageUri: null })} />
-        {analysis.symptoms ? <Section title="O que você contou" icon="message-text-outline" text={analysis.symptoms} /> : null}
-        {imageSource ? <Image accessibilityLabel="Imagem enviada para análise" source={imageSource} style={styles.image} resizeMode="contain" onError={() => setAttachmentError("O anexo não está disponível. Isso pode acontecer depois que o serviço é reiniciado; a orientação desta análise continua salva.")} /> : null}
-        {attachmentError && !route.params?.imageUri ? <Text accessibilityRole="alert" style={styles.formError}>{attachmentError}</Text> : null}
-        <Section title="Entendendo o seu relato" icon="text-box-outline" text={report.summary} />
-        <Section title="O que isso pode significar" icon="lightbulb-outline" text={result.details || analysis.details} />
-        <Section title="Pontos relevantes" icon="clipboard-check-outline" items={report.relevantFindings} />
-        <Section title="Possíveis explicações" icon="magnify" items={report.possibleExplanations} />
-        <Section title="Observações da imagem" icon="image-outline" text={result.visualFindings} />
-        <Section title="O que fazer agora" icon="check-circle-outline" items={report.nextSteps} />
-        <Section title="Quando buscar atendimento" icon="hospital-building" text={report.whenToSeekCare} />
-        {questions.length ? <Section title="Para entender melhor" icon="comment-question-outline" items={questions} /> : null}
-        <View style={[styles.card, { gap: 14 }]}>
-          <View style={[styles.sectionHeading, { marginBottom: 0 }]}><RoundIcon name="message-plus-outline" color={colors.primary} size={36} iconSize={18} /><Text style={styles.sectionTitle}>Adicionar uma informação</Text></View>
-          <Text style={styles.hint}>Responda às perguntas ou conte o que mudou. A nova orientação ficará junto desta no prontuário, sem apagar a anterior. Imagens anteriores não são reavaliadas neste complemento de texto.</Text>
-          {versions.length > 1 && String(versions.at(-1)?._id) !== String(analysis._id) ? <Text style={styles.hint}>Você está vendo um registro anterior. Este complemento usará o relato daquela versão como base.</Text> : null}
-          {questions.length ? <Text style={styles.hint}>Para responder às perguntas acima, use os números: 1 — sua resposta; 2 — sua resposta. Elas serão enviadas junto com o complemento.</Text> : null}
-          <Text style={styles.hint} accessibilityLiveRegion="polite">{!draft.ready ? "Recuperando rascunho…" : draft.notice || "O complemento será salvo como rascunho neste dispositivo."}</Text>
-          {draft.value.status === "interrupted" ? <Text style={styles.hint}>Tentativa anterior não confirmada. Confira o prontuário antes de enviar novamente. Seu texto foi mantido.</Text> : null}
-          <Input editable={!saving && draft.ready} label="O que você quer acrescentar?" value={addition} onChangeText={setAddition} multiline placeholder={questions.length ? "1 — Minha resposta…\n2 — Minha resposta…" : "Ex.: começou ontem à noite e piora quando caminho…"} />
-          {!!addition && !saving ? <Button title="Descartar complemento" variant="outline" onPress={() => draft.clear()} /> : null}
-          {error ? <Text accessibilityRole="alert" style={styles.formError}>{error}</Text> : null}
-          <Button style={desktop ? { alignSelf: "flex-start" } : undefined} title="Atualizar orientação" icon="creation" loading={saving} disabled={!analysis._id || !draft.ready} onPress={complement} />
-          {saving ? <Text style={styles.hint}>Estamos analisando o complemento. Em caso de instabilidade, tentaremos novamente automaticamente. Aguarde até dois minutos.</Text> : null}
-        </View>
-        <Section title="Limites desta orientação" icon="information-outline" text={report.limitations} />
-        <Button title="Buscar atendimento no mapa" icon="map-marker-outline" variant="outline" onPress={() => Linking.openURL("https://www.google.com/maps/search/hospitais+perto+de+mim")} />
+  </>;
+  return (
+    <SafeAreaView style={[styles.safe, desktop && desktopPage]} edges={["top", "left", "right"]}>
+      <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, desktop && desktopWide]}>
+        {desktop ? null : <View style={styles.topbar}><CircleButton icon="arrow-left" label="Voltar" onPress={back} colors={colors} /></View>}
+        <PageHeader eyebrow={isLocal ? "Registro anterior · orientação local" : "Entenda o relato e os próximos passos"} title="Sua orientação" colors={colors} desktop={desktop} onBack={back} />
+        <View style={styles.body}>
+        {isLocal ? <Text style={styles.legacy}>Este registro foi gerado por regras locais ou demonstração, sem análise do Gemini. Faça uma nova análise para obter uma orientação atualizada.</Text> : null}
+        {result.emergency ? <View accessibilityRole="alert" style={styles.emergency}>
+          <View style={styles.overviewTop}><MaterialCommunityIcons name="phone-alert" size={24} color="white" /><Text style={styles.eyebrow}>POSSÍVEL EMERGÊNCIA</Text></View>
+          <Text style={styles.emergencyTitle}>Ligue 192 agora</Text>
+          <Text style={styles.emergencyCopy}>Seu relato menciona: {(result.emergency.signs || []).join(", ").toLowerCase()}. Não espere pelo aplicativo.</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ligar para o SAMU, 192" onPress={() => Linking.openURL("tel:192")} style={styles.callButton}><MaterialCommunityIcons name="phone" size={22} color="#B42318" /><Text style={styles.callText}>Ligar para o SAMU · 192</Text></TouchableOpacity>
+          {result.emergency.selfHarm ? <TouchableOpacity accessibilityRole="button" onPress={() => Linking.openURL("tel:188")} style={[styles.callButton, { backgroundColor: "#FFFFFF22" }]}><MaterialCommunityIcons name="hand-heart-outline" size={22} color="white" /><Text style={[styles.callText, { color: "white" }]}>Conversar com o CVV · 188</Text></TouchableOpacity> : null}
+        </View> : null}
+        <Columns ratio={1.6}
+          left={wide ? <>{overview}{alerts}{reading}{ask}</> : <>{overview}{alerts}{summaryButton}{timeline}{told}{attachment}{reading}{nextSteps}{ask}{limits}{mapButton}</>}
+          right={wide ? <>{nextSteps}{summaryButton}{mapButton}{timeline}{told}{attachment}{limits}</> : null} />
         <MedicalNotice />
         </View>
       </ScrollView>
@@ -194,7 +220,6 @@ const createStyles = (colors) => StyleSheet.create({
   formError: { fontFamily, color: colors.danger, lineHeight: 21, marginVertical: 10 },
   safe: { flex: 1, backgroundColor: colors.background },
   content: { width: "100%", maxWidth: 520, alignSelf: "center", paddingHorizontal: 18, paddingTop: 10, paddingBottom: 124, gap: 14 },
-  contentDesktop: { maxWidth: 780, paddingTop: 34, paddingHorizontal: 32, paddingBottom: 48 },
   body: { gap: 12 },
   empty: { padding: 24, gap: 16 },
   card: { backgroundColor: colors.surface, borderRadius: 26, padding: 18, ...softShadow },

@@ -1,6 +1,6 @@
 import { useAppTheme } from "../context/ThemeContext";
 import React, { useEffect, useRef, useState } from "react";
-import { useDesktop } from "../utils/responsive";
+import { dialogBackdrop, dialogSheet, useDesktop } from "../utils/responsive";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AccessibilityInfo, Animated, Easing, Modal, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -25,15 +25,16 @@ const shortcuts = [
 function QuickAdd({ visible, onClose, navigation }) {
   const { colors, styles, isDark } = useAppTheme(createStyles);
   const palette = kindColors(colors, isDark);
+  const desktop = useDesktop();
   function go(item) {
     onClose();
     navigation.navigate(item.route, { ...(item.params || {}), personId: "self", ...(item.plain ? {} : { newRecord: Date.now() }) });
   }
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-    <View style={styles.backdrop}>
+    <View style={[styles.backdrop, desktop && dialogBackdrop]}>
       <TouchableOpacity accessibilityLabel="Fechar" activeOpacity={1} style={StyleSheet.absoluteFill} onPress={onClose} />
-      <View style={styles.sheet} accessibilityViewIsModal>
-        <View style={styles.grabber} />
+      <View style={[styles.sheet, desktop && dialogSheet]} accessibilityViewIsModal>
+        {desktop ? <View style={{ height: 8 }} /> : <View style={styles.grabber} />}
         <View style={styles.sheetHeader}>
           <View style={{ flex: 1, gap: 2 }}><Text style={styles.sheetTitle}>Registrar</Text><Text style={styles.sheetSubtitle}>O que você quer anotar agora?</Text></View>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fechar" onPress={onClose} style={styles.close}><MaterialCommunityIcons name="close" size={20} color={colors.textMuted} /></TouchableOpacity>

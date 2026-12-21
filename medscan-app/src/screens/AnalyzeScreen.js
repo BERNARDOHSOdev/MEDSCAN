@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { useAppTheme } from "../context/ThemeContext";
-import { useDesktop, desktopPage, desktopContent } from "../utils/responsive";
+import { useDesktop, useWide, desktopPage } from "../utils/responsive";
 import React, { useEffect, useState, useRef } from "react";
 import {
   ActivityIndicator,
@@ -19,7 +19,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import BottomTab from "../components/BottomTab";
-import { CircleButton, RoundIcon } from "../components/IosKit";
+import { CircleButton, RoundIcon, softShadow } from "../components/IosKit";
 import AiConsentModal from "../components/AiConsentModal";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -41,7 +41,7 @@ import { durableAttachment, releaseAttachment } from "../utils/draftStorage";
 
 export default function AnalyzeScreen({ navigation, route }) {
   const { colors, styles } = useAppTheme(createStyles);
-  const desktop = useDesktop();
+  const desktop = useDesktop(), wide = useWide();
   const { user, token, bootstrapping } = useAuth();
   const [sessionExpired, setSessionExpired] = useState(false);
   const needsLogin = !bootstrapping && (!user || !token || sessionExpired);
@@ -248,10 +248,22 @@ export default function AnalyzeScreen({ navigation, route }) {
   const whenLabel = time => { const days = Math.floor((Date.now() - time) / 86400000); return days <= 0 ? "hoje" : days === 1 ? "ontem" : `há ${days} dias`; };
   function chooseAttachment(type) { setAttachMenu(false); pickImage(type); }
 
-  const bot = (key, children) => <View key={key} style={styles.botRow}><View style={styles.botAvatar}><MaterialCommunityIcons name="stethoscope" size={15} color={colors.primary} /></View><View style={styles.botBubble}>{children}</View></View>;
+  const bot = (key, children) => <View key={key} style={styles.botRow}><View style={styles.botAvatar}><MaterialCommunityIcons name="stethoscope" size={15} color={colors.primary} /></View><View style={[styles.botBubble, wide && styles.onCard]}>{children}</View></View>;
   const botText = (key, value) => bot(key, <Text style={styles.botText}>{value}</Text>);
   const mine = (key, children) => <View key={key} style={styles.mineRow}><View style={styles.mineBubble}>{children}</View></View>;
   const chip = (label, onPress, icon) => <TouchableOpacity key={label} accessibilityRole="button" onPress={onPress} disabled={busy} style={styles.chip}>{icon ? <MaterialCommunityIcons name={icon} size={16} color={colors.primary} style={{ marginRight: 6 }} /> : null}<Text style={styles.chipText}>{label}</Text></TouchableOpacity>;
+
+  const vitalGrid = <View style={[styles.vitalGrid, wide && { marginLeft: 0 }]}>
+    {VITAL_TYPES.map(type => {
+      const item = vitalOptions.find(option => option.typeId === type.id);
+      return <TouchableOpacity key={type.id} accessibilityRole="button" accessibilityLabel={item ? `Perguntar sobre ${item.title}` : `${type.title}: sem registro. Registrar`} disabled={busy}
+        onPress={() => item ? draft.update({ vital: item, status: "editing" }) : navigation.navigate("Vitals", { record: type.id, personId })} style={[styles.vitalTile, !item && styles.vitalEmpty]}>
+        <View style={styles.vitalHead}><MaterialCommunityIcons name={type.icon} size={15} color={type.color} /><Text style={styles.vitalName} numberOfLines={1}>{VITAL_LABELS[type.id] || type.short}</Text></View>
+        <Text style={[styles.vitalValue, !item && { color: colors.textMuted }]} numberOfLines={1} adjustsFontSizeToFit>{item ? item.value : "—"}</Text>
+        <Text style={styles.vitalWhen} numberOfLines={1}>{item ? `${item.unit} · ${whenShort(item.time)}` : "Registrar"}</Text>
+      </TouchableOpacity>;
+    })}
+  </View>;
 
   const thread = [];
   thread.push(botText("hello", `Oi${user?.name ? `, ${String(user.name).split(" ")[0]}` : ""}! ${person.id === DEFAULT_MONITORED_PERSON_ID ? "Como você está?" : `Vamos olhar a saúde de ${firstName}.`} Escolha como quer começar ou me conte aqui embaixo.`));
@@ -266,19 +278,9 @@ export default function AnalyzeScreen({ navigation, route }) {
         <View><Text style={styles.startTitle}>Enviar imagem</Text><Text style={styles.startSub}>Pele, lesões, raio-x</Text></View>
       </TouchableOpacity>
     </View>);
-    if (token) {
+    if (token && !wide) {
       thread.push(<Text key="vlabel" style={styles.sectionLabel}>Ou pergunte sobre um sinal seu</Text>);
-      thread.push(<View key="vitals" style={styles.vitalGrid}>
-        {VITAL_TYPES.map(type => {
-          const item = vitalOptions.find(option => option.typeId === type.id);
-          return <TouchableOpacity key={type.id} accessibilityRole="button" accessibilityLabel={item ? `Perguntar sobre ${item.title}` : `${type.title}: sem registro. Registrar`} disabled={busy}
-            onPress={() => item ? draft.update({ vital: item, status: "editing" }) : navigation.navigate("Vitals", { record: type.id, personId })} style={[styles.vitalTile, !item && styles.vitalEmpty]}>
-            <View style={styles.vitalHead}><MaterialCommunityIcons name={type.icon} size={15} color={type.color} /><Text style={styles.vitalName} numberOfLines={1}>{VITAL_LABELS[type.id] || type.short}</Text></View>
-            <Text style={[styles.vitalValue, !item && { color: colors.textMuted }]} numberOfLines={1} adjustsFontSizeToFit>{item ? item.value : "—"}</Text>
-            <Text style={styles.vitalWhen} numberOfLines={1}>{item ? `${item.unit} · ${whenShort(item.time)}` : "Registrar"}</Text>
-          </TouchableOpacity>;
-        })}
-      </View>);
+      thread.push(<React.Fragment key="vitals">{vitalGrid}</React.Fragment>);
     }
   }
   if (selectedImage) thread.push(mine("image", <View><Image source={{ uri: selectedImage.uri }} style={styles.sentImage} /><Text style={styles.mineText}>{attachmentType === "exam" ? "Exame enviado" : "Imagem enviada"}</Text></View>));
@@ -311,12 +313,47 @@ export default function AnalyzeScreen({ navigation, route }) {
     if (step === "done") chips.push(<TouchableOpacity key="go" accessibilityRole="button" onPress={handleAnalyze} disabled={busy || !peopleReady} style={[styles.chip, styles.chipGo, (!peopleReady || busy) && { opacity: 0.5 }]}><MaterialCommunityIcons name="creation" size={16} color="#FFFFFF" style={{ marginRight: 6 }} /><Text style={[styles.chipText, { color: "#FFFFFF" }]}>{draft.value.status === "interrupted" ? "Tentar novamente" : "Receber orientação"}</Text></TouchableOpacity>);
   }
 
+  const intensityBox = !needsLogin ? <View style={[styles.intensityBox, wide && styles.railCard]}>
+    <View style={styles.intensityHead}>
+      <Text style={styles.intensityTitle}>Como está a intensidade?</Text>
+      {intensity ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Limpar intensidade" disabled={busy} onPress={() => setIntensity("")} style={styles.clear}><MaterialCommunityIcons name="close" size={14} color={colors.textMuted} /></TouchableOpacity> : <Text style={styles.optional}>opcional</Text>}
+    </View>
+    <View style={styles.seg}>
+      {intensityOptions.map(([label, dot]) => {
+        const on = intensity === label;
+        return <TouchableOpacity key={label} accessibilityRole="button" accessibilityState={{ selected: on }} disabled={busy} onPress={() => setIntensity(on ? "" : label)} style={[styles.segItem, on && styles.segOn]}>
+          <View style={[styles.segDot, { backgroundColor: on ? "#FFFFFF" : dot }]} /><Text style={[styles.segText, on && { color: "#FFFFFF" }]}>{label}</Text>
+        </TouchableOpacity>;
+      })}
+    </View>
+  </View> : null;
+  const peoplePills = people.length > 1 ? (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.peopleScroll} contentContainerStyle={[styles.peopleRow, wide && { paddingHorizontal: 0, paddingBottom: 0 }]}>
+      {people.map(item => {
+        const active = item.id === personId;
+        const locked = loading || Boolean(route.params?.monitoredPersonId);
+        return <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityLabel={`Conversar sobre ${item.name}`} accessibilityState={{ selected: active, disabled: locked && !active }} disabled={locked} onPress={() => setPersonId(item.id)} style={[styles.personPill, active && styles.personPillActive, locked && !active && { opacity: 0.45 }]}>
+          <View style={[styles.personDot, active && { backgroundColor: "rgba(255,255,255,0.22)" }]}><Text style={[styles.personInitial, active && { color: "#FFFFFF" }]}>{String(item.name || "?").charAt(0).toUpperCase()}</Text></View>
+          <Text style={[styles.personName, active && { color: "#FFFFFF" }]} numberOfLines={1}>{item.id === DEFAULT_MONITORED_PERSON_ID ? "Eu" : String(item.name).split(" ")[0]}</Text>
+        </TouchableOpacity>;
+      })}
+    </ScrollView>
+  ) : null;
+  // On a computer the shortcuts live beside the conversation.
+  const rail = <ScrollView style={styles.rail} contentContainerStyle={styles.railContent} showsVerticalScrollIndicator={false}>
+    {people.length > 1 ? <View style={styles.railCard}><Text style={styles.railTitle}>Sobre quem é a conversa</Text>{peoplePills}</View> : null}
+    {intensityBox}
+    {token && step === "describe" ? <View style={styles.railCard}><Text style={styles.railTitle}>Pergunte sobre um sinal seu</Text>{vitalGrid}</View> : null}
+    <View style={styles.railNote}><MaterialCommunityIcons name="information-outline" size={16} color={colors.textMuted} /><Text style={styles.railNoteText}>A orientação é informativa e não substitui uma consulta. Em emergência, ligue 192.</Text></View>
+  </ScrollView>;
+
   return (
     <SafeAreaView style={[styles.safe, desktop && desktopPage]}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.flex}>
-        <View style={[styles.column, desktop && { maxWidth: 720 }]}>
-          <View style={styles.header}>
-            <CircleButton icon="arrow-left" label="Voltar" colors={colors} onPress={() => navigation.goBack()} />
+        <View style={wide ? styles.page : styles.flex}>
+        <View style={[styles.column, desktop && styles.columnDesktop, wide && styles.chatCard]}>
+          <View style={[styles.header, wide && styles.headerWide]}>
+            {desktop ? null : <CircleButton icon="arrow-left" label="Voltar" colors={colors} onPress={() => navigation.goBack()} />}
             <View style={styles.contact}>
               <LinearGradient colors={["#2FA88C", "#0F6B5A"]} style={styles.contactAvatar}><MaterialCommunityIcons name="stethoscope" size={22} color="#FFFFFF" /></LinearGradient>
               <View style={{ flex: 1, minWidth: 0 }}>
@@ -326,19 +363,8 @@ export default function AnalyzeScreen({ navigation, route }) {
             </View>
             {hasDraft ? <CircleButton icon="restart" label="Recomeçar conversa" colors={colors} onPress={restart} /> : null}
           </View>
-          {people.length > 1 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.peopleScroll} contentContainerStyle={styles.peopleRow}>
-              {people.map(item => {
-                const active = item.id === personId;
-                const locked = loading || Boolean(route.params?.monitoredPersonId);
-                return <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityLabel={`Conversar sobre ${item.name}`} accessibilityState={{ selected: active, disabled: locked && !active }} disabled={locked} onPress={() => setPersonId(item.id)} style={[styles.personPill, active && styles.personPillActive, locked && !active && { opacity: 0.45 }]}>
-                  <View style={[styles.personDot, active && { backgroundColor: "rgba(255,255,255,0.22)" }]}><Text style={[styles.personInitial, active && { color: "#FFFFFF" }]}>{String(item.name || "?").charAt(0).toUpperCase()}</Text></View>
-                  <Text style={[styles.personName, active && { color: "#FFFFFF" }]} numberOfLines={1}>{item.id === DEFAULT_MONITORED_PERSON_ID ? "Eu" : String(item.name).split(" ")[0]}</Text>
-                </TouchableOpacity>;
-              })}
-            </ScrollView>
-          ) : null}
-          <ScrollView ref={scrollRef} style={styles.flex} contentContainerStyle={styles.thread} showsVerticalScrollIndicator={false} onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}>
+          {wide ? null : peoplePills}
+          <ScrollView ref={scrollRef} style={styles.flex} contentContainerStyle={[styles.thread, wide && styles.threadWide]} showsVerticalScrollIndicator={false} onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}>
             <Text style={styles.stamp}>{!draft.ready ? "Recuperando conversa…" : draft.notice && /recuperado/i.test(draft.notice) ? "Conversa recuperada deste dispositivo" : "Hoje"}</Text>
             {thread}
           </ScrollView>
@@ -349,21 +375,8 @@ export default function AnalyzeScreen({ navigation, route }) {
               <TouchableOpacity accessibilityRole="button" onPress={() => chooseAttachment("image")} style={styles.attachItem}><RoundIcon name="camera-outline" color={colors.primary} size={36} /><Text style={styles.attachText}>Enviar imagem</Text></TouchableOpacity>
             </View>
           ) : null}
-          {!needsLogin ? <View style={styles.intensityBox}>
-            <View style={styles.intensityHead}>
-              <Text style={styles.intensityTitle}>Como está a intensidade?</Text>
-              {intensity ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Limpar intensidade" disabled={busy} onPress={() => setIntensity("")} style={styles.clear}><MaterialCommunityIcons name="close" size={14} color={colors.textMuted} /></TouchableOpacity> : <Text style={styles.optional}>opcional</Text>}
-            </View>
-            <View style={styles.seg}>
-              {intensityOptions.map(([label, dot]) => {
-                const on = intensity === label;
-                return <TouchableOpacity key={label} accessibilityRole="button" accessibilityState={{ selected: on }} disabled={busy} onPress={() => setIntensity(on ? "" : label)} style={[styles.segItem, on && styles.segOn]}>
-                  <View style={[styles.segDot, { backgroundColor: on ? "#FFFFFF" : dot }]} /><Text style={[styles.segText, on && { color: "#FFFFFF" }]}>{label}</Text>
-                </TouchableOpacity>;
-              })}
-            </View>
-          </View> : null}
-          <View style={styles.composer}>
+          {wide ? null : intensityBox}
+          <View style={[styles.composer, wide && styles.composerWide]}>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Anexar exame ou imagem" disabled={busy} onPress={() => setAttachMenu(v => !v)} style={styles.clip}>
               <MaterialCommunityIcons name={attachMenu ? "close" : "paperclip"} size={22} color={colors.primary} />
             </TouchableOpacity>
@@ -380,11 +393,20 @@ export default function AnalyzeScreen({ navigation, route }) {
               placeholderTextColor={colors.textMuted}
               onSubmitEditing={() => send(text)}
               blurOnSubmit={false}
+              onKeyPress={desktop ? event => {
+                // Computer keyboard: Enter sends, Shift+Enter breaks the line.
+                const key = event.nativeEvent;
+                if (key.key !== "Enter" || key.shiftKey || key.isComposing) return;
+                event.preventDefault();
+                send(text);
+              } : undefined}
             />
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Enviar mensagem" disabled={busy || !text.trim()} onPress={() => send(text)} style={[styles.sendButton, (busy || !text.trim()) && { opacity: 0.4 }]}>
               <MaterialCommunityIcons name="arrow-up" size={22} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
+        </View>
+        {wide ? rail : null}
         </View>
       </KeyboardAvoidingView>
       <BottomTab navigation={navigation} active="Analyze" />
@@ -399,6 +421,19 @@ const createStyles = (colors) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
   column: { flex: 1, width: "100%", maxWidth: 720, alignSelf: "center", paddingBottom: 96 },
+  columnDesktop: { paddingTop: 16, paddingBottom: 16 },
+  page: { flex: 1, flexDirection: "row", gap: 18, width: "100%", maxWidth: 1160, alignSelf: "center", paddingHorizontal: 32, paddingVertical: 28 },
+  chatCard: { flex: 1, width: "auto", minWidth: 0, maxWidth: "none", alignSelf: "stretch", paddingTop: 0, paddingBottom: 8, borderRadius: 26, backgroundColor: colors.surface, overflow: "hidden", ...softShadow },
+  headerWide: { paddingHorizontal: 22, paddingTop: 16, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: colors.border },
+  threadWide: { paddingHorizontal: 22, paddingVertical: 18, gap: 14 },
+  composerWide: { marginHorizontal: 18, marginBottom: 10, marginTop: 4, backgroundColor: colors.background },
+  onCard: { backgroundColor: colors.background },
+  rail: { flexGrow: 0, flexShrink: 0, width: 340 },
+  railContent: { gap: 14, paddingBottom: 8 },
+  railCard: { marginHorizontal: 0, marginBottom: 0, padding: 16, borderRadius: 22, borderWidth: 0, backgroundColor: colors.surface },
+  railTitle: { color: colors.text, fontFamily, fontSize: 15, fontWeight: "700", letterSpacing: -0.2, marginBottom: 12 },
+  railNote: { flexDirection: "row", gap: 8, marginHorizontal: 6 },
+  railNoteText: { flex: 1, color: colors.textMuted, fontFamily, fontSize: 12, lineHeight: 17 },
   header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
   contact: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minWidth: 0 },
   contactAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },

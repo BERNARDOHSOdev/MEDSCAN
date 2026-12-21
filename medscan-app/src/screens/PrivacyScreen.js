@@ -1,3 +1,4 @@
+import Columns from "../components/Columns";
 import React, { useCallback, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
@@ -71,7 +72,7 @@ export default function PrivacyScreen({ navigation }) {
     <ErrorText>{error}</ErrorText>
     {notice ? <Text accessibilityRole="alert" style={styles.success}>{notice}</Text> : null}
     {loading && !data ? <Loading /> : null}
-    {data ? <>
+    {data ? <Columns ratio={1.2} left={<>
       <SectionLabel>QUEM PODE VER AGORA</SectionLabel>
       <Card padded={false}>
         <ListRow first icon="stethoscope" title="Links com médicos" subtitle={data.activeShares ? `${data.activeShares} ${data.activeShares === 1 ? "link ativo" : "links ativos"}` : "Nenhum link ativo"} onPress={() => navigation.navigate("DoctorShare")} />
@@ -83,6 +84,7 @@ export default function PrivacyScreen({ navigation }) {
       <Card padded={false}>{data.categories.map((item, index) => <ListRow key={item.id} first={index === 0} icon={ICONS[item.id] || "database-outline"} title={item.label} subtitle={`${item.count} ${item.count === 1 ? "registro" : "registros"}`} right={item.deletable && item.count ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Apagar ${item.label}`} onPress={() => ask(item)} style={styles.deleteChip}><Text style={styles.deleteText}>Apagar</Text></TouchableOpacity> : <View />} />)}</Card>
       <Text style={styles.small}>Conta criada em {dateTimeLabel(data.account.createdAt)} · {data.relatives} {data.relatives === 1 ? "familiar" : "familiares"} no perfil.</Text>
 
+      </>} right={<>
       <SectionLabel>SEUS DIREITOS</SectionLabel>
       <Card style={{ gap: 12 }}>
         <View style={styles.inline}><MaterialCommunityIcons name="download-outline" size={22} color={colors.primary} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>Baixar meus dados</Text><Text style={styles.muted}>Arquivo completo (JSON) com tudo o que está na sua conta.</Text></View></View>
@@ -93,7 +95,7 @@ export default function PrivacyScreen({ navigation }) {
         <PrimaryButton title="Excluir conta e dados" variant="soft" color={colors.danger} onPress={() => ask("account")} />
       </Card>
       <Footnote>Direitos previstos na LGPD (Lei 13.709/2018): acesso, portabilidade e eliminação dos dados.</Footnote>
-    </> : null}
+    </>} /> : null}
 
     <Sheet visible={Boolean(confirm)} title={confirm === "account" ? "Excluir conta?" : `Apagar ${confirm?.label?.toLowerCase() || ""}?`} onClose={() => setConfirm(null)} busy={busy} footer={<>
       <ErrorText>{sheetError}</ErrorText>

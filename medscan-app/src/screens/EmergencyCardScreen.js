@@ -1,3 +1,4 @@
+import Columns from "../components/Columns";
 import React, { useCallback, useState } from "react";
 import { StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
@@ -72,7 +73,7 @@ export default function EmergencyCardScreen({ navigation }) {
   const url = saved?.enabled && saved.publicId ? emergencyUrl(saved.publicId) : null;
 
   return <Screen navigation={navigation} title="Cartão de emergência" subtitle="Abre sem login, para quem for te socorrer" tab="Profile" onBack={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Profile")}>
-    {loading || !form ? <Loading /> : <>
+    {loading || !form ? <Loading /> : <Columns ratio={1} left={<>
       <EmergencyCardView card={form} interactive={false} />
       <ErrorText>{error}</ErrorText>
       {notice ? <Text accessibilityRole="alert" style={styles.success}>{notice}</Text> : null}
@@ -92,6 +93,7 @@ export default function EmergencyCardScreen({ navigation }) {
         <Switch accessibilityLabel="Disponível sem login" value={form.enabled} onValueChange={enabled => set({ enabled })} trackColor={{ false: colors.switchOff, true: colors.primary }} thumbColor="#FFFFFF" />
       </Card>
 
+      </>} right={<>
       <SectionLabel action={<TouchableOpacity accessibilityRole="button" onPress={fillFromRecord} disabled={filling}><Text style={styles.link}>{filling ? "Lendo…" : "Preencher com o prontuário"}</Text></TouchableOpacity>}>DADOS DO CARTÃO</SectionLabel>
       <Card style={{ gap: 16 }}>
         <Field label="Nome" value={form.fullName} onChangeText={fullName => set({ fullName })} placeholder="Como devem te chamar" maxLength={120} />
@@ -119,7 +121,7 @@ export default function EmergencyCardScreen({ navigation }) {
 
       <PrimaryButton title="Salvar cartão" icon="content-save-outline" loading={saving} onPress={() => save(false)} />
       <Footnote>Coloque só o que ajuda num socorro. O cartão não mostra seu prontuário, exames ou relatos.</Footnote>
-    </>}
+    </>} />}
   </Screen>;
 }
 

@@ -1,3 +1,4 @@
+import Columns from "../components/Columns";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -6,6 +7,8 @@ import { MaterialCommunityIcons as Icon } from "@expo/vector-icons";
 import { CircleButton, GlowBackground, PALETTE, RoundIcon, heroShadow, softShadow } from "../components/IosKit";
 import { useAppTheme } from "../context/ThemeContext";
 import api from "../api/client";
+import { desktopPage, desktopWide, useDesktop } from "../utils/responsive";
+import BottomTab from "../components/BottomTab";
 import { fontFamily } from "../constants/theme";
 import { ageFromBirthDate, sexLabel } from "../utils/relativeForm";
 import { careRoutes } from "../utils/careRecords";
@@ -20,6 +23,7 @@ const initialsOf = name => String(name || "").trim().split(/\s+/).slice(0, 2).ma
 export default function RelativeScreen({ navigation, route }) {
   const { colors, styles: s, isDark } = useAppTheme(createStyles);
   const pal = isDark ? PALETTE.dark : PALETTE.light;
+  const desktop = useDesktop();
   const id = route.params?.id;
   const [state, setState] = useState({ status: "loading" });
   const [confirming, setConfirming] = useState(false);
@@ -54,17 +58,18 @@ export default function RelativeScreen({ navigation, route }) {
     } catch (_) { setError("Não foi possível remover agora. Tente novamente."); setRemoving(false); }
   }
 
-  const header = <View style={s.nav}>
+  const header = <View style={[s.nav, desktop && s.navDesktop]}>
     <CircleButton icon="chevron-left" label="Voltar" onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Profile")} colors={colors} size={40} />
     <Text style={s.navTitle}>Minha família</Text>
     {state.status === "ready" ? <CircleButton icon="pencil-outline" label="Editar dados" onPress={() => navigation.navigate("RelativeForm", { id })} colors={colors} size={40} /> : <View style={{ width: 40 }} />}
   </View>;
 
-  if (state.status !== "ready") return <SafeAreaView style={s.safe} edges={["top", "left", "right"]}>{header}
+  if (state.status !== "ready") return <SafeAreaView style={[s.safe, desktop && desktopPage]} edges={["top", "left", "right"]}>{header}
     <View style={s.center}>{state.status === "loading" ? <ActivityIndicator color={colors.primary} /> : <>
       <Text style={s.muted}>{state.status === "missing" ? "Este familiar não está mais na sua conta." : "Não foi possível carregar os dados."}</Text>
       <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Profile")}><Text style={s.link}>Voltar ao perfil</Text></TouchableOpacity>
     </>}</View>
+    {desktop ? <BottomTab navigation={navigation} active="Profile" /> : null}
   </SafeAreaView>;
 
   const { relative, allergies, medications, weight } = state;
@@ -89,10 +94,11 @@ export default function RelativeScreen({ navigation, route }) {
   const tint = { amber: colors.alertText || "#E0883A", red: colors.danger, green: colors.primary, rose: isDark ? "#EBA0B8" : "#C0607A", blue: colors.info || "#498DB4", teal: isDark ? "#72CAA9" : "#2E987E" };
   const none = "Não informado";
 
-  return <SafeAreaView style={s.safe} edges={["top", "left", "right"]}>
+  return <SafeAreaView style={[s.safe, desktop && desktopPage]} edges={["top", "left", "right"]}>
     {header}
-    <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+    <ScrollView contentContainerStyle={[s.content, desktop && desktopWide, desktop && { paddingTop: 8 }]} showsVerticalScrollIndicator={false}>
       {notice ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fechar aviso" onPress={() => setNotice("")} style={s.notice}><Icon name="check-circle" size={18} color={colors.primary} /><Text style={s.noticeText}>{notice}</Text></TouchableOpacity> : null}
+      <Columns ratio={1.3} left={<>
       <View style={[s.hero, heroShadow]}>
         <GlowBackground from={pal.deepB} to={pal.deepA} glow={pal.deepC} cx="100%" cy="0%" r="120%" stop={0.6} />
         <View style={s.heroTop}>
@@ -111,6 +117,7 @@ export default function RelativeScreen({ navigation, route }) {
         ["stethoscope", tint.blue, "Médico", relative.doctor || none]
       ].map(row)}</View>
 
+      </>} right={<>
       <View style={s.list}>{[
         ["file-document-outline", tint.green, "Prontuário", "Exames, vacinas, consultas", () => navigation.navigate("History", { personId: id, revision: Date.now() })],
         ["heart-pulse", tint.blue, "Sinais vitais", "Pressão, glicose, peso", () => navigation.navigate("Vitals", { personId: id })],
@@ -131,7 +138,9 @@ export default function RelativeScreen({ navigation, route }) {
       </View> : <TouchableOpacity accessibilityRole="button" onPress={() => setConfirming(true)} style={s.removeRow}>
         <Icon name="trash-can-outline" size={18} color={colors.danger} /><Text style={s.removeText}>Remover {name} e os registros</Text>
       </TouchableOpacity>}
+      </>} />
     </ScrollView>
+    {desktop ? <BottomTab navigation={navigation} active="Profile" /> : null}
   </SafeAreaView>;
 }
 
@@ -139,6 +148,7 @@ const createStyles = colors => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
   nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, width: "100%", maxWidth: 560, alignSelf: "center" },
+  navDesktop: { maxWidth: 1160, paddingHorizontal: 32, paddingTop: 34, paddingBottom: 12 },
   navTitle: { color: colors.text, fontFamily, fontSize: 16, fontWeight: "700" },
   content: { paddingHorizontal: 18, paddingBottom: 40, gap: 14, width: "100%", maxWidth: 560, alignSelf: "center" },
   notice: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 16, backgroundColor: colors.primaryLight },

@@ -1,3 +1,4 @@
+import Columns from "../components/Columns";
 import React, { useCallback, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
@@ -48,7 +49,7 @@ export default function ConsultationModeScreen({ navigation, route }) {
     <Chips scroll options={PERIODS} value={period} onChange={value => setPeriod(value || "auto")} />
     <ErrorText>{error}</ErrorText>
     {loading && !data ? <Loading /> : null}
-    {data ? <>
+    {data ? <><Columns ratio={1.2} left={<>
       <View style={styles.banner}>
         <IconBubble icon="calendar-arrow-right" color={colors.primary} size={44} />
         <View style={{ flex: 1, gap: 2 }}>
@@ -78,6 +79,7 @@ export default function ConsultationModeScreen({ navigation, route }) {
         <View style={{ alignItems: "flex-end", gap: 2 }}><Text style={styles.value}>{formatNumber(lab.latest.value)} <Text style={styles.unit}>{lab.unit}</Text></Text>{lab.change ? <Text style={styles.delta}>{signed(lab.change)}{lab.changePercent != null ? ` (${signed(lab.changePercent)}%)` : ""}</Text> : null}</View>
       </View>)}</Card></> : null}
 
+      </>} right={<>
       {data.symptoms.length ? <><SectionLabel>SINTOMAS</SectionLabel><Card padded={false}>{data.symptoms.map((item, index) => { const style = trendStyle(item.trend, colors); return <View key={item.key} style={[styles.row, index > 0 && styles.divider]}>
         <View style={{ flex: 1, gap: 3 }}><Text style={styles.rowTitle}>{item.symptom}</Text><Text style={styles.muted}>{item.count} {item.count === 1 ? "registro" : "registros"} · desde {longDay(isoDay(new Date(item.firstAt)))}</Text>{style ? <Pill label={item.previous ? `${style.label} · ${item.previous.intensity} → ${item.latest.intensity}` : style.label} color={style.color} icon={style.icon} /> : null}</View>
         <Text style={styles.value}>{item.latest.intensity}<Text style={styles.unit}>/10</Text></Text>
@@ -100,6 +102,7 @@ export default function ConsultationModeScreen({ navigation, route }) {
         <PrimaryButton title="Compartilhar com o médico" icon="link-variant" onPress={() => navigation.navigate("DoctorShare", { personId })} />
         <PrimaryButton title="Imprimir ou salvar em PDF" icon="file-pdf-box" variant="soft" loading={printing} onPress={async () => { setPrinting(true); try { await printSummary(consultationChangesHtml(data)); } catch (failure) { setError(failure.message || "Não foi possível abrir a impressão."); } finally { setPrinting(false); } }} />
       </View>
+      </>} />
       <Footnote>Comparações entre os seus registros. Não indicam se algo está bom ou ruim: isso é com o profissional de saúde.</Footnote>
     </> : null}
   </Screen>;

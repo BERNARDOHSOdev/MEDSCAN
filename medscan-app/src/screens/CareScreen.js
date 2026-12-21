@@ -4,13 +4,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAppTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
-import { useDesktop, desktopPage, desktopContent } from "../utils/responsive";
+import { useDesktop, desktopPage, desktopWide } from "../utils/responsive";
 import useCareData from "../utils/useCareData";
 import { careKinds, careRoutes, careTimeline, displayDate, localDate, createCareForm, careFormPayload } from "../utils/careRecords";
 import { timelineDate } from "../utils/caseTimeline";
 import { fontFamily } from "../constants/theme";
 import api from "../api/client";
-import Header from "../components/Header";
+import Header, { HeaderAction } from "../components/Header";
 import Card from "../components/Card";
 import Button from "../components/Button";
 import Input from "../components/Input";
@@ -89,8 +89,9 @@ export default function CareScreen({ navigation, route }) {
     try{const {data}=await api.post(`/care/${item.record._id}/doses`,{date:item.date,time:item.time});if(scopeRef.current!==requestScope)return;if(!data?._id)throw new Error();setDoses(items=>[data,...items.filter(dose=>dose._id!==data._id)]);}
     catch(error){if(scopeRef.current!==requestScope)return;setActionError(error.response?.data?.message || "Não foi possível registrar a tomada.");}finally{setBusy("");}
   }
-  return <SafeAreaView style={[styles.safe,desktop && desktopPage]}><ScrollView contentContainerStyle={[styles.content,desktop && desktopContent]}>
-    <Header title={title} subtitle={sectionDescriptions[section]} onBack={()=>navigation.canGoBack()?navigation.goBack():navigation.navigate("History")} showBell={false}/>
+  return <SafeAreaView style={[styles.safe,desktop && desktopPage]}><ScrollView contentContainerStyle={[styles.content,desktop && desktopWide]}>
+    <Header title={title} subtitle={sectionDescriptions[section]} onBack={()=>navigation.canGoBack()?navigation.goBack():navigation.navigate("History")} showBell={false}
+      right={desktop && token && careKinds[section] ? <HeaderAction text={`Adicionar ${careKinds[section].singular || "registro"}`} disabled={loading || Boolean(errors.care)} onPress={()=>edit(null)}/> : null}/>
     <View style={styles.personBar}>
       <View style={styles.personIcon}><MaterialCommunityIcons name="account-outline" size={20} color={colors.primary}/></View>
       <View style={{flex:1,gap:3}}><Text style={styles.note}>REGISTROS DE</Text><Text style={styles.heading}>{selectedName}</Text></View>
@@ -115,7 +116,7 @@ export default function CareScreen({ navigation, route }) {
       <Text style={styles.note}>Até 1.000 registros de cuidado e tomadas, mais as análises e até 100 medições recentes. Registros arquivados permanecem na linha do tempo.</Text>
     </>:section==="chart" ? <Card><MeasurementChart records={measurements} onRegister={()=>navigation.navigate("History",{personId,openMeasurement:true,revision:Date.now()})}/></Card>:<>
       {section==="appointment" && !loading && !errors.care ? <NextAppointmentHero records={records} onOpen={edit}/>:null}
-      <Button title={`Adicionar ${careKinds[section]?.singular || "registro"}`} icon="plus" disabled={loading || Boolean(errors.care)} onPress={()=>edit(null)}/>
+      {desktop ? null : <Button title={`Adicionar ${careKinds[section]?.singular || "registro"}`} icon="plus" disabled={loading || Boolean(errors.care)} onPress={()=>edit(null)}/>}
       {scheduledSection?<CareSchedule key={`${scope+section}:${route.params?.revision || ""}`} initialDate={route.params?.agendaDate} kind={section} records={records} doses={doses} onTaken={taken} onEdit={edit} busy={busy} unavailable={loading || Boolean(errors.care)}/>:null}
       {scheduledSection?<TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:showAllRecords}} onPress={()=>setShowAllRecords(value=>!value)} style={styles.recordsToggle}><Text style={styles.badge}>{showAllRecords?"Fechar lista de registros":"Gerenciar todos os registros"}</Text><MaterialCommunityIcons name={showAllRecords?"chevron-up":"chevron-down"} size={20} color={colors.primary}/></TouchableOpacity>:null}
       {section==="vaccine" ? <VaccinationOverview records={records} unavailable={loading || Boolean(errors.care)} age={people.find(person=>person.id===personId)?.age} personName={selectedName} onRegister={preset=>edit(null,{kind:"vaccine",...preset})} onOpen={edit}/>:null}
@@ -123,9 +124,9 @@ export default function CareScreen({ navigation, route }) {
       <Input label="Buscar nesta seção" icon="magnify" value={search} onChangeText={setSearch} placeholder="Nome ou informação do registro"/>
       <View style={styles.row}>{chip("Registros atuais",!showArchived,()=>setShowArchived(false))}{chip("Arquivados",showArchived,()=>setShowArchived(true))}</View>
       {!loading && !listed.length && !errors.care?<Text style={styles.note}>Nenhum registro {showArchived?"arquivado":"nesta seção"} para {selectedName}.</Text>:null}
-      {listed.map(record=><CareRecordCard key={record._id} record={record} today={localDate()} busy={Boolean(busy)} onEdit={()=>edit(record)} onArchive={()=>update(record,{archived:!record.archived})}>
+      <View style={desktop ? styles.records : styles.recordsPhone}>{listed.map(record=><View key={record._id} style={desktop ? styles.recordCell : null}><CareRecordCard record={record} today={localDate()} busy={Boolean(busy)} onEdit={()=>edit(record)} onArchive={()=>update(record,{archived:!record.archived})}>
         {record.kind==="appointment"?<AppointmentNotes record={record}/>:null}
-      </CareRecordCard>)}
+      </CareRecordCard></View>)}</View>
       </>:null}
     </>}
     </>}
@@ -136,6 +137,7 @@ export default function CareScreen({ navigation, route }) {
 const createStyles=colors=>StyleSheet.create({
   safe:{flex:1,backgroundColor:colors.background},content:{padding:20,paddingBottom:130,gap:17,width:"100%",maxWidth:860,alignSelf:"center"},
   personBar:{flexDirection:"row",gap:12,alignItems:"center",paddingVertical:8},personIcon:{width:42,height:42,borderRadius:14,backgroundColor:colors.primaryLight,alignItems:"center",justifyContent:"center"},personSwitch:{minHeight:44,flexDirection:"row",gap:5,alignItems:"center",paddingHorizontal:10},recordsToggle:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10,minHeight:48,borderTopWidth:1,borderTopColor:colors.border,paddingTop:12},
+  records:{flexDirection:"row",flexWrap:"wrap",gap:16},recordCell:{flexGrow:1,flexBasis:"45%",maxWidth:"50%"},recordsPhone:{gap:17},
   row:{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:10},chip:{padding:12,borderRadius:14,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface},chipActive:{backgroundColor:colors.hero},
   heading:{fontFamily,fontSize:16,fontWeight:"700",color:colors.text},copy:{fontFamily,fontSize:14,lineHeight:23,color:colors.text},note:{fontFamily,fontSize:12,lineHeight:20,color:colors.textMuted},
   badge:{color:colors.primary,fontFamily,fontSize:12,fontWeight:"600"},error:{color:colors.danger,lineHeight:22},time:{fontFamily,fontSize:19,fontWeight:"700",color:colors.primary},
