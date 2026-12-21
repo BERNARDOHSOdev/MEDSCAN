@@ -8,6 +8,7 @@ import { displayDate, localDate } from "../utils/careRecords";
 import { CALENDAR_DISCLAIMER, CALENDAR_URL, vaccineCalendar, vaccineOverview } from "../utils/vaccination";
 import { vaccineCardHtml } from "../utils/vaccineCardHtml";
 import { printSummary } from "../utils/printSummary";
+import Columns from "./Columns";
 import { ErrorText, Pill, PrimaryButton, toneColor } from "./HealthUi";
 
 const CALENDAR_LABELS = { complete: "Completa", ok: "Em dia", soon: "Reforço perto", late: "Reforço atrasado", partial: "Incompleta", missing: "Não registrada", done: "Registrada" };
@@ -30,6 +31,7 @@ export default function VaccinationOverview({ records, unavailable = false, age,
     finally { setPrinting(false); }
   }
   return <View style={styles.section}>
+    <Columns ratio={1.2} left={<>
     <LinearGradient colors={[colors.hero, colors.heroHalo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.wallet}>
       <View style={styles.walletTop}><View style={{ flex: 1, gap: 8 }}><Text style={styles.overline}>CARTEIRA PESSOAL</Text><Text style={styles.title}>Seu histórico de proteção.</Text></View><MaterialCommunityIcons name="shield-check-outline" size={44} color="#B8F1DE" /></View>
       <View style={styles.stats}>
@@ -70,6 +72,7 @@ export default function VaccinationOverview({ records, unavailable = false, age,
       </>}
     </View> : null}
 
+    </>} right={<>
     {!unavailable && received ? <><PrimaryButton title="Carteira em PDF" icon="file-pdf-box" variant="soft" loading={printing} onPress={print} /><ErrorText>{printError}</ErrorText></> : null}
 
     <View style={styles.card}>
@@ -82,6 +85,7 @@ export default function VaccinationOverview({ records, unavailable = false, age,
         <View style={styles.resourceIcon}><MaterialCommunityIcons name={icon} size={22} color={colors.primary} /></View><View style={{ flex: 1, gap: 4 }}><Text style={styles.resourceTitle}>{title}</Text><Text style={styles.note}>{subtitle}</Text></View><MaterialCommunityIcons name="arrow-top-right" size={20} color={colors.textMuted} />
       </TouchableOpacity>)}
     </View>
+    </>} />
   </View>;
 }
 const createStyles = colors => StyleSheet.create({

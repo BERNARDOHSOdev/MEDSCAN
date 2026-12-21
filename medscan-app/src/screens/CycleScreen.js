@@ -1,3 +1,6 @@
+import { useDesktop, useWide } from "../utils/responsive";
+import { HeaderAction } from "../components/Header";
+import Columns from "../components/Columns";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
@@ -72,34 +75,40 @@ export default function CycleScreen({ navigation, route }) {
   }, [route.params?.newRecord]);
   function shift(amount) { setMonth(current => { const date = new Date(current.year, current.month + amount, 1); return { year: date.getFullYear(), month: date.getMonth() }; }); }
 
+  const desktop = useDesktop(), wide = useWide();
   const late = summary?.daysUntilNext != null && summary.daysUntilNext < 0;
   const stat = (value, unit, labelText) => <View style={styles.stat}><Text style={styles.statValue}>{value ?? "–"}<Text style={styles.statUnit}>{value != null ? ` ${value === 1 ? unit.replace(/s$/, "") : unit}` : ""}</Text></Text><Text style={styles.statLabel}>{labelText}</Text></View>;
 
-  return <Screen navigation={navigation} title="Ciclo menstrual" subtitle={personName}>
-    {loading && !data.records.length ? <Loading /> : null}
-    <ErrorText>{error}</ErrorText>
-    {!loading && !data.records.length && !error ? <Card><Empty icon="water-outline" title="Acompanhe seu ciclo" text="Registre o primeiro dia de cada menstruação. Com dois registros, o MEDSCAN estima o próximo ciclo e mostra como ele varia." action={<PrimaryButton title="Registrar menstruação" icon="plus" onPress={() => open(null)} color={pink} />} /></Card> : null}
-
-    {summary?.lastStart ? <CalendarHero color={pink} ringTop="DIA" ringValue={summary.cycleDay} ringCaption="do ciclo"
-      label={summary.nextStart ? (late ? "Menstruação prevista para" : "Próxima menstruação") : "Última menstruação"}
-      title={summary.nextStart ? (late ? longDay(summary.nextStart) : summary.daysUntilNext === 0 ? "Hoje" : summary.daysUntilNext === 1 ? "Amanhã" : `Em ${summary.daysUntilNext} dias`) : longDay(summary.lastStart)}
-      text={summary.nextStart ? (late ? `Atraso de ${-summary.daysUntilNext} ${summary.daysUntilNext === -1 ? "dia" : "dias"} em relação à média.` : `Por volta de ${longDay(summary.nextStart)}`) : "Registre mais um ciclo para ver a previsão."} /> : null}
-
-    {data.records.length ? <PrimaryButton title="Registrar menstruação" icon="plus" onPress={() => open(null)} color={pink} /> : null}
-
-    {summary?.lastStart ? <Card style={styles.stats} padded={false}>
+  const statsCard = summary?.lastStart ? <Card style={styles.stats} padded={false}>
       {stat(summary.averageCycle, "dias", "Ciclo médio")}
       <View style={styles.statDivider} />
       {stat(summary.averagePeriod, "dias", "Menstruação")}
       <View style={styles.statDivider} />
       {stat(summary.variation, "dias", "Variação")}
-    </Card> : null}
+    </Card> : null;
+
+  return <Screen navigation={navigation} title="Ciclo menstrual" subtitle={personName} right={desktop && data.records.length ? <HeaderAction text="Registrar menstruação" onPress={() => open(null)} /> : null}>
+    {loading && !data.records.length ? <Loading /> : null}
+    <ErrorText>{error}</ErrorText>
+    {!loading && !data.records.length && !error ? <Card><Empty icon="water-outline" title="Acompanhe seu ciclo" text="Registre o primeiro dia de cada menstruação. Com dois registros, o MEDSCAN estima o próximo ciclo e mostra como ele varia." action={<PrimaryButton title="Registrar menstruação" icon="plus" onPress={() => open(null)} color={pink} />} /></Card> : null}
+
+    <Columns ratio={1.25} left={<>
+    {summary?.lastStart ? <CalendarHero color={pink} ringTop="DIA" ringValue={summary.cycleDay} ringCaption="do ciclo"
+      label={summary.nextStart ? (late ? "Menstruação prevista para" : "Próxima menstruação") : "Última menstruação"}
+      title={summary.nextStart ? (late ? longDay(summary.nextStart) : summary.daysUntilNext === 0 ? "Hoje" : summary.daysUntilNext === 1 ? "Amanhã" : `Em ${summary.daysUntilNext} dias`) : longDay(summary.lastStart)}
+      text={summary.nextStart ? (late ? `Atraso de ${-summary.daysUntilNext} ${summary.daysUntilNext === -1 ? "dia" : "dias"} em relação à média.` : `Por volta de ${longDay(summary.nextStart)}`) : "Registre mais um ciclo para ver a previsão."} /> : null}
+
+    {data.records.length && !desktop ? <PrimaryButton title="Registrar menstruação" icon="plus" onPress={() => open(null)} color={pink} /> : null}
+
+    {wide ? null : statsCard}
 
     {data.records.length ? <MonthCalendar color={pink} overline="SEU CICLO" month={month} onShift={shift} onToday={() => { const now = new Date(); setMonth({ year: now.getFullYear(), month: now.getMonth() }); }}
       onSelect={day => day <= today ? open(data.records.find(record => record.startDate <= day && (record.endDate || record.startDate) >= day), day) : null}
       marks={day => ({ period: { fill: true, label: "menstruação" }, predicted: { dashed: true, label: "previsão de menstruação" }, fertile: { tint: colors.purple, label: "janela fértil estimada" } })[marks[day]] || null}
       legend={[{ kind: "fill", label: "Menstruação" }, { kind: "dashed", label: "Previsão" }, { kind: "tint", color: colors.purple, label: "Janela fértil estimada" }]} /> : null}
 
+    </>} right={<>
+    {wide ? statsCard : null}
     {data.records.length ? <SectionLabel>HISTÓRICO</SectionLabel> : null}
     {data.records.length ? <Card padded={false}>{data.records.map((record, index) => {
       const days = record.endDate ? daysBetween(record.startDate, record.endDate) + 1 : null;
@@ -116,6 +125,7 @@ export default function CycleScreen({ navigation, route }) {
       </TouchableOpacity>;
     })}</Card> : null}
     {data.records.length ? <Footnote>Previsões são estimativas pelo calendário, a partir dos seus registros. Não servem como método para evitar ou planejar gravidez.</Footnote> : null}
+    </>} />
 
     <Sheet visible={Boolean(form)} title={form?.id ? "Editar menstruação" : "Registrar menstruação"} onClose={() => setForm(null)} busy={saving} footer={<>
       <ErrorText>{formError}</ErrorText>

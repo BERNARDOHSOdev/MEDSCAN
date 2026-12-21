@@ -1,3 +1,4 @@
+import Columns from "../components/Columns";
 import React, { useCallback, useMemo, useState, useEffect } from "react";
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
@@ -184,7 +185,7 @@ export default function LabResultsScreen({ navigation, route }) {
       {demo ? <DemoBanner onExit={exitDemo} /> : null}
       {loading && !group ? <Loading /> : null}
       <ErrorText>{error}</ErrorText>
-      {group ? <>
+      {group ? <><Columns left={<>
         <View style={styles.hero}>
           <Text style={styles.heroValue}>{formatNumber(latest.value)} <Text style={styles.heroUnit}>{latest.unit}</Text></Text>
           <Text style={styles.muted}>Último resultado · {longDay(latest.date)}{latest.lab ? ` · ${latest.lab}` : ""}</Text>
@@ -201,13 +202,14 @@ export default function LabResultsScreen({ navigation, route }) {
           <MaterialCommunityIcons name="arrow-right" size={22} color={colors.textMuted} />
           <View style={styles.compareCell}><Text style={styles.compareLabel}>ÚLTIMO</Text><Text style={styles.compareValue}>{formatNumber(latest.value)}</Text><Text style={styles.muted}>{shortDay(latest.date)} {latest.date.slice(0, 4)}</Text></View>
         </Card> : null}
+        </>} right={<>
         <SectionLabel>TODOS OS RESULTADOS</SectionLabel>
         <Card padded={false}>{records.map((record, index) => <TouchableOpacity key={record._id} disabled={demo} accessibilityRole="button" accessibilityLabel={`Editar resultado de ${brDate(record.date)}`} onPress={() => openEdit(record)} style={[styles.row, index > 0 && styles.divider]}>
           <View style={{ flex: 1, gap: 2 }}><Text style={styles.rowValue}>{formatNumber(record.value)} <Text style={styles.rowUnit}>{record.unit}</Text></Text><Text style={styles.muted}>{longDay(record.date)}{record.lab ? ` · ${record.lab}` : ""}</Text>{record.referenceMin != null || record.referenceMax != null ? <Text style={styles.muted}>Referência do laudo: {referenceLabel(record.referenceMin, record.referenceMax)}</Text> : null}</View>
           {demo ? null : <MaterialCommunityIcons name="pencil-outline" size={20} color={colors.textMuted} />}
         </TouchableOpacity>)}</Card>
         <Footnote>Valores digitados a partir dos seus laudos. Uma mudança entre resultados não indica, sozinha, um problema de saúde. Leve os laudos originais à consulta.</Footnote>
-      </> : !loading ? <Empty icon="file-search-outline" title="Exame não encontrado" text="Ele pode ter sido apagado." /> : null}
+        </>} /></> : !loading ? <Empty icon="file-search-outline" title="Exame não encontrado" text="Ele pode ter sido apagado." /> : null}
       {sheet}
     </Screen>;
   }
@@ -217,6 +219,7 @@ export default function LabResultsScreen({ navigation, route }) {
     <ErrorText>{error}</ErrorText>
     {loading && !groups.length ? <Loading /> : null}
     {!loading && !groups.length && !error ? <Card><Empty icon="chart-timeline-variant" title="Compare seus exames" text="Digite os resultados dos seus laudos (glicose, colesterol, TSH…). A cada novo exame, você vê o que subiu, o que caiu e a evolução em gráfico." action={<View style={{ gap: 10, alignSelf: "stretch" }}><PrimaryButton title="Adicionar primeiro resultado" icon="plus" onPress={() => openNew()} /><PrimaryButton title="Ver um exemplo" icon="eye-outline" variant="soft" onPress={openDemo} /></View>} /></Card> : null}
+    <Columns ratio={1} left={changes.length ? <>
     {changes.length ? <SectionLabel>O QUE MUDOU NO ÚLTIMO EXAME</SectionLabel> : null}
     {changes.length ? <Card padded={false}>{changes.slice(0, 4).map(({ group: item, comparison }, index) => <TouchableOpacity key={item.key} accessibilityRole="button" onPress={() => navigation.setParams({ exam: item.key })} style={[styles.change2, index > 0 && styles.divider]}>
       <View style={{ flex: 1, gap: 4 }}>
@@ -226,6 +229,7 @@ export default function LabResultsScreen({ navigation, route }) {
       </View>
       <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
     </TouchableOpacity>)}</Card> : null}
+    </> : null} right={<>
     {groups.length > 4 ? <View style={styles.search}><MaterialCommunityIcons name="magnify" size={20} color={colors.textMuted} /><TextInput accessibilityLabel="Buscar exame" value={query} onChangeText={setQuery} placeholder="Buscar exame" placeholderTextColor={colors.textMuted} style={styles.searchInput} /></View> : null}
     {groups.length ? <SectionLabel>{visible.length} {visible.length === 1 ? "EXAME" : "EXAMES"}</SectionLabel> : null}
     {visible.length ? <Card padded={false}>{visible.map((item, index) => <TouchableOpacity key={item.key} accessibilityRole="button" onPress={() => navigation.setParams({ exam: item.key })} style={[styles.row, index > 0 && styles.divider]}>
@@ -239,6 +243,7 @@ export default function LabResultsScreen({ navigation, route }) {
       <Spark points={item.points} color={blue} />
       <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
     </TouchableOpacity>)}</Card> : null}
+    </>} />
     {groups.length ? <Footnote>“Acima” ou “abaixo” compara com a faixa que você copiou do próprio laudo. Quem interpreta o resultado é o profissional de saúde.</Footnote> : null}
     {groups.length && !demo ? <TouchableOpacity accessibilityRole="button" onPress={openDemo} style={styles.demoLink}><Text style={styles.demoLinkText}>Ver um exemplo de comparação</Text></TouchableOpacity> : null}
     {sheet}

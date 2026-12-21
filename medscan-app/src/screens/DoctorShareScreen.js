@@ -1,3 +1,4 @@
+import Columns from "../components/Columns";
 import React, { useCallback, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
@@ -83,6 +84,7 @@ export default function DoctorShareScreen({ navigation, route }) {
   };
 
   return <Screen navigation={navigation} title="Compartilhar com médico" subtitle={personName} fab={{ label: "Criar link para médico", text: "Novo link", icon: "link-plus", onPress: () => { setFormError(""); setForm({ hours: 24, sections: DEFAULT_SECTIONS, label: "" }); } }}>
+    <Columns left={<>
     <View style={styles.intro}>
       <IconBubble icon="stethoscope" color={colors.primary} size={48} />
       <View style={{ flex: 1, gap: 4 }}><Text style={styles.introTitle}>Você decide o que, para quem e por quanto tempo</Text><Text style={styles.muted}>O link para de funcionar sozinho no prazo escolhido. Quem abrir precisa se identificar, e você vê aqui o nome e o horário.</Text></View>
@@ -92,8 +94,10 @@ export default function DoctorShareScreen({ navigation, route }) {
     {!loading && !active.length && !past.length && !error ? <Card><Empty icon="link-variant" title="Nenhum link ainda" text="Crie um link na hora da consulta e mostre o QR code ao médico, ou envie por mensagem." action={<PrimaryButton title="Criar link" icon="link-plus" onPress={() => setForm({ hours: 24, sections: DEFAULT_SECTIONS, label: "" })} />} /></Card> : null}
     {active.length ? <SectionLabel>ATIVOS</SectionLabel> : null}
     {active.length ? <Card padded={false}>{active.map(linkCard)}</Card> : null}
+    </>} right={past.length ? <>
     {past.length ? <SectionLabel>ENCERRADOS E EXPIRADOS</SectionLabel> : null}
     {past.length ? <Card padded={false}>{past.slice(0, 15).map(linkCard)}</Card> : null}
+    </> : null} />
     <Footnote>O médico vê só a leitura do que você escolheu, sem poder alterar nada. Relatos para a IA não são compartilhados.</Footnote>
 
     <Sheet visible={Boolean(form)} title="Novo link para médico" onClose={() => setForm(null)} busy={busy} footer={<><ErrorText>{formError}</ErrorText><PrimaryButton title="Criar link" icon="link-plus" loading={busy} onPress={create} /></>}>

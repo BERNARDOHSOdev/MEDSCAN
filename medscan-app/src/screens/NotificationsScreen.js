@@ -1,3 +1,4 @@
+import Columns from "../components/Columns";
 import React, { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -5,7 +6,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAppTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
-import { useDesktop, desktopPage } from "../utils/responsive";
+import { useDesktop, useWide, desktopPage, desktopWide } from "../utils/responsive";
 import { fontFamily } from "../constants/theme";
 import api from "../api/client";
 import BottomTab from "../components/BottomTab";
@@ -22,7 +23,7 @@ function dateGroup(value) {
 }
 
 export default function NotificationsScreen({ navigation }) {
-  const { colors, styles, isDark } = useAppTheme(createStyles), pal = isDark ? PALETTE.dark : PALETTE.light, desktop = useDesktop(), { token } = useAuth();
+  const { colors, styles, isDark } = useAppTheme(createStyles), pal = isDark ? PALETTE.dark : PALETTE.light, desktop = useDesktop(), wide = useWide(), { token } = useAuth();
   const [items,setItems] = useState([]), [state,setState] = useState("loading");
   const [revision,setRevision] = useState(0), [filter,setFilter] = useState("all");
   useFocusEffect(useCallback(() => {
@@ -70,16 +71,26 @@ export default function NotificationsScreen({ navigation }) {
   };
   const empty = messages[state === "ready" && !groups.length ? "filtered" : state];
   const hour = value => Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}) : "";
+  const back = () => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Home");
+  const actions = <>
+    <CircleButton label="Atualizar notificações" onPress={() => token && state !== "loading" && setRevision(value=>value+1)} colors={colors}>{state === "loading" && token ? <ActivityIndicator size="small" color={colors.primary}/> : <MaterialCommunityIcons name="refresh" size={21} color={colors.text}/>}</CircleButton>
+    <CircleButton icon="cog-outline" label="Configurar notificações no perfil" onPress={() => navigation.navigate("Profile")} colors={colors} />
+  </>;
+  // Side column on a computer.
+  const shortcuts = [
+    ["bell-cog-outline", colors.primary, "Lembretes e preferências", "Remédios, consultas e avisos", () => navigation.navigate("Profile")],
+    ["file-document-outline", colors.info, "Prontuário completo", "Todos os seus registros", () => navigation.navigate("History")],
+    ["stethoscope", "#C4833F", "Conversar com a IA", "Conte como você está hoje", () => navigation.navigate("Analyze")]
+  ];
+  const footer = <View style={styles.footer}><MaterialCommunityIcons name="information-outline" size={16} color={colors.textMuted}/><Text style={styles.footerText}>Até 20 análises recentes. Gerencie suas preferências no ícone de configurações.</Text></View>;
   return <SafeAreaView style={[styles.safe,desktop && desktopPage]} edges={["top","left","right"]}>
-    <ScrollView contentContainerStyle={[styles.content,desktop && styles.contentDesktop]} showsVerticalScrollIndicator={false}>
-      <View style={styles.topbar}>
-        <CircleButton icon="arrow-left" label="Voltar" onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Home")} colors={colors} />
-        <View style={styles.topActions}>
-          <CircleButton label="Atualizar notificações" onPress={() => token && state !== "loading" && setRevision(value=>value+1)} colors={colors}>{state === "loading" && token ? <ActivityIndicator size="small" color={colors.primary}/> : <MaterialCommunityIcons name="refresh" size={21} color={colors.text}/>}</CircleButton>
-          <CircleButton icon="cog-outline" label="Configurar notificações no perfil" onPress={() => navigation.navigate("Profile")} colors={colors} />
-        </View>
-      </View>
-      <PageHeader eyebrow="Seu cuidado em dia" title="Notificações" colors={colors} desktop={desktop} />
+    <ScrollView contentContainerStyle={[styles.content,desktop && desktopWide]} showsVerticalScrollIndicator={false}>
+      {desktop ? null : <View style={styles.topbar}>
+        <CircleButton icon="arrow-left" label="Voltar" onPress={back} colors={colors} />
+        <View style={styles.topActions}>{actions}</View>
+      </View>}
+      <PageHeader eyebrow="Seu cuidado em dia" title="Notificações" colors={colors} desktop={desktop} right={desktop ? actions : null} />
+      <Columns left={<>
       <View style={styles.toolbar}>
         <View style={styles.segment} accessibilityRole="radiogroup">{[["all","Todas"],["week","Últimos 7 dias"]].map(([key,label]) => <TouchableOpacity key={key} accessibilityRole="radio" accessibilityState={{selected:filter===key}} onPress={() => setFilter(key)} style={[styles.segmentItem,filter===key && styles.segmentOn]}><Text style={[styles.segmentText,filter===key && styles.segmentTextOn]}>{label}</Text></TouchableOpacity>)}</View>
         <Text style={styles.count}>{visibleCount} {visibleCount===1?"atualização":"atualizações"}</Text>
@@ -100,7 +111,16 @@ export default function NotificationsScreen({ navigation }) {
           <MaterialCommunityIcons name="chevron-right" size={18} color={colors.textMuted}/>
         </TouchableOpacity>; })}</View>
       </View>)}
-      <View style={styles.footer}><MaterialCommunityIcons name="information-outline" size={16} color={colors.textMuted}/><Text style={styles.footerText}>Até 20 análises recentes. Gerencie suas preferências no ícone de configurações.</Text></View>
+      </>} right={wide ? <>
+        <Text accessibilityRole="header" style={styles.sideTitle}>Atalhos</Text>
+        <View style={styles.list}>{shortcuts.map(([icon,color,title,text,onPress],index) => <TouchableOpacity key={title} accessibilityRole="button" onPress={onPress} activeOpacity={0.75} style={styles.item}>
+          {index>0 ? <View style={styles.divider}/> : null}
+          <RoundIcon name={icon} color={color} size={42} iconSize={20} />
+          <View style={styles.itemCopy}><Text style={styles.itemTitle}>{title}</Text><Text style={styles.description}>{text}</Text></View>
+          <MaterialCommunityIcons name="chevron-right" size={18} color={colors.textMuted}/>
+        </TouchableOpacity>)}</View>
+        {footer}
+      </> : footer} />
     </ScrollView>
     <BottomTab navigation={navigation} active="Notifications"/>
   </SafeAreaView>;
@@ -108,7 +128,7 @@ export default function NotificationsScreen({ navigation }) {
 const createStyles = colors => StyleSheet.create({
   safe:{flex:1,backgroundColor:colors.background},
   content:{width:"100%",maxWidth:520,alignSelf:"center",paddingHorizontal:18,paddingTop:10,paddingBottom:124,gap:14},
-  contentDesktop:{maxWidth:780,paddingTop:34,paddingHorizontal:32,paddingBottom:48},
+  sideTitle:{fontFamily,fontSize:19,fontWeight:"700",letterSpacing:-0.4,color:colors.text,marginHorizontal:4,marginTop:8},
   topbar:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginTop:4},topActions:{flexDirection:"row",gap:8},
   toolbar:{flexDirection:"row",flexWrap:"wrap",gap:12,alignItems:"center",justifyContent:"space-between",marginTop:2},
   segment:{flexDirection:"row",backgroundColor:colors.surface,borderRadius:12,padding:3,...softShadow},

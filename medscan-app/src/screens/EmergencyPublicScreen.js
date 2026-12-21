@@ -35,7 +35,7 @@ export default function EmergencyPublicScreen({ navigation, route }) {
     return () => { active = false; };
   }, [id]);
 
-  return <Screen navigation={navigation} title="Cartão de emergência" bottomTab={false} onBack={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Welcome")}>
+  return <Screen narrow navigation={navigation} title="Cartão de emergência" bottomTab={false} onBack={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Welcome")}>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ligar para o SAMU, 192" onPress={() => Linking.openURL("tel:192")} style={styles.samu}><MaterialCommunityIcons name="phone-alert" size={24} color="#FFFFFF" /><Text style={styles.samuText}>Ligar para o SAMU · 192</Text></TouchableOpacity>
     {loading ? <Loading /> : null}
     {!loading && !card ? <Card><Empty icon="card-account-details-outline" title="Cartão indisponível" text={error} /></Card> : null}

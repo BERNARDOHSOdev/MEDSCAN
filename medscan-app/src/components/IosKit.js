@@ -55,8 +55,10 @@ export function CircleButton({ icon, onPress, label, colors, children, dark, pal
   </TouchableOpacity>;
 }
 
-export function PageHeader({ eyebrow, title, colors, right, desktop }) {
-  return <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 4 }}>
+// onBack: only used on a computer, where the back button sits beside the title.
+export function PageHeader({ eyebrow, title, colors, right, desktop, onBack }) {
+  return <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: desktop && onBack ? 16 : 10, marginTop: 4 }}>
+    {desktop && onBack ? <CircleButton icon="arrow-left" label="Voltar" onPress={onBack} colors={colors} /> : null}
     <View style={{ flex: 1, minWidth: 0 }}>
       {eyebrow ? <Text style={{ fontFamily, fontSize: 13, fontWeight: "500", color: colors.textMuted }} numberOfLines={1}>{eyebrow}</Text> : null}
       <Text accessibilityRole="header" style={{ fontFamily, fontSize: desktop ? 36 : 32, fontWeight: "700", letterSpacing: -0.8, color: colors.text, marginTop: 2 }}>{title}</Text>

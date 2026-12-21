@@ -7,19 +7,21 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAppTheme } from "../context/ThemeContext";
 import { fontFamily } from "../constants/theme";
+import { desktopPage, desktopWide, dialogBackdrop, dialogSheet, useDesktop } from "../utils/responsive";
 import BottomTab from "./BottomTab";
-import Header from "./Header";
+import Header, { HeaderAction } from "./Header";
 
-export function Screen({ navigation, title, subtitle, onBack, children, fab, tab = "History", scrollRef, bottomTab = true, right }) {
+export function Screen({ navigation, title, subtitle, onBack, children, fab, tab = "History", scrollRef, bottomTab = true, narrow = false, right }) {
   const { styles } = useAppTheme(createStyles);
+  const desktop = useDesktop();
   const back = onBack || (() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate(bottomTab ? "History" : "Welcome"));
   // Same green header card as the medicines, appointments and vaccines screens.
-  return <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
-    <ScrollView ref={scrollRef} contentContainerStyle={[styles.content, !bottomTab && { paddingBottom: 48 }]} keyboardShouldPersistTaps="handled">
-      <Header title={title} subtitle={subtitle} onBack={back} right={right} showBell={false} />
+  return <SafeAreaView style={[styles.safe, desktop && bottomTab && desktopPage]} edges={["top", "left", "right"]}>
+    <ScrollView ref={scrollRef} contentContainerStyle={[styles.content, !bottomTab && { paddingBottom: 48 }, desktop && desktopWide, desktop && narrow && { maxWidth: 720 }]} keyboardShouldPersistTaps="handled">
+      <Header title={title} subtitle={subtitle} onBack={back} right={desktop && fab ? <>{right}<HeaderAction label={fab.label} text={fab.text || "Registrar"} icon={fab.icon} color={fab.color} onPress={fab.onPress} /></> : right} showBell={false} />
       {children}
     </ScrollView>
-    {fab ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={fab.label} onPress={fab.onPress} style={[styles.fab, !bottomTab && { bottom: 28 }]}><MaterialCommunityIcons name={fab.icon || "plus"} size={22} color={styles.fabText.color} /><Text style={styles.fabText}>{fab.text || "Registrar"}</Text></TouchableOpacity> : null}
+    {fab && !desktop ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={fab.label} onPress={fab.onPress} style={[styles.fab, !bottomTab && { bottom: 28 }]}><MaterialCommunityIcons name={fab.icon || "plus"} size={22} color={styles.fabText.color} /><Text style={styles.fabText}>{fab.text || "Registrar"}</Text></TouchableOpacity> : null}
     {bottomTab ? <BottomTab navigation={navigation} active={tab} /> : null}
   </SafeAreaView>;
 }
@@ -103,12 +105,13 @@ export function PrimaryButton({ title, onPress, loading, disabled, icon, variant
 }
 
 export function Sheet({ visible, title, onClose, children, footer, busy }) {
+  const desktop = useDesktop();
   const { colors, styles } = useAppTheme(createStyles);
-  return <Modal visible={visible} transparent animationType="slide" onRequestClose={() => !busy && onClose()}>
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.backdrop}>
-      <TouchableOpacity accessibilityLabel="Fechar" activeOpacity={1} style={{ flex: 1, alignSelf: "stretch" }} onPress={() => !busy && onClose()} />
-      <SafeAreaView edges={["bottom"]} style={styles.sheet}>
-        <View style={styles.grabber} />
+  return <Modal visible={visible} transparent animationType={desktop ? "fade" : "slide"} onRequestClose={() => !busy && onClose()}>
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[styles.backdrop, desktop && dialogBackdrop]}>
+      <TouchableOpacity accessibilityLabel="Fechar" activeOpacity={1} style={desktop ? StyleSheet.absoluteFill : { flex: 1, alignSelf: "stretch" }} onPress={() => !busy && onClose()} />
+      <SafeAreaView edges={["bottom"]} style={[styles.sheet, desktop && dialogSheet]}>
+        {desktop ? <View style={{ height: 8 }} /> : <View style={styles.grabber} />}
         <View style={styles.sheetHeader}><Text style={styles.sheetTitle}>{title}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Fechar" disabled={busy} onPress={onClose} style={styles.close}><MaterialCommunityIcons name="close" size={20} color={colors.textMuted} /></TouchableOpacity></View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>{children}</ScrollView>
         {footer ? <View style={styles.sheetFooter}>{footer}</View> : null}

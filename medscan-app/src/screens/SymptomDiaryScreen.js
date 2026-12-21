@@ -1,3 +1,5 @@
+import { useWide } from "../utils/responsive";
+import Columns from "../components/Columns";
 import React, { useCallback, useMemo, useState, useEffect } from "react";
 import { Linking, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
@@ -89,6 +91,7 @@ export default function SymptomDiaryScreen({ navigation, route }) {
     finally { setSaving(false); }
   }
 
+  const wide = useWide();
   const sheet = <Sheet visible={Boolean(form)} title={form?.id ? "Editar registro" : "Como está o sintoma?"} onClose={() => setForm(null)} busy={saving} footer={<>
     <ErrorText>{formError}</ErrorText>
     <PrimaryButton title="Salvar no diário" loading={saving} onPress={save} />
@@ -118,7 +121,7 @@ export default function SymptomDiaryScreen({ navigation, route }) {
     return <Screen navigation={navigation} title={trend?.symptom || "Sintoma"} subtitle={personName} onBack={() => navigation.setParams({ symptom: undefined })} fab={trend ? { label: `Registrar ${trend.symptom}`, onPress: () => openNew(trend.symptom) } : null}>
       {loading && !trend ? <Loading /> : null}
       <ErrorText>{error}</ErrorText>
-      {trend ? <>
+      {trend ? <Columns left={<>
         <View style={styles.hero}>
           <Text style={[styles.heroValue, { color: intensityColor(trend.latest.intensity, colors) }]}>{trend.latest.intensity}<Text style={styles.heroUnit}>/10</Text></Text>
           <Text style={styles.muted}>Último registro · {dateTimeLabel(trend.latest.recordedAt)}</Text>
@@ -126,26 +129,26 @@ export default function SymptomDiaryScreen({ navigation, route }) {
           {trend.count > 2 ? <Text style={styles.muted}>Começou em {trend.firstIntensity}/10 no dia {shortDay(isoDay(new Date(trend.firstAt)))}.</Text> : null}
         </View>
         {trend.points.length > 1 ? <Card><Text style={styles.panelTitle}>Intensidade ao longo do tempo</Text><LineChart points={trend.points.map(point => ({ x: new Date(point.at).getTime(), y: point.intensity }))} color={colors.primaryMedium} min={0} max={10} accessibilityLabel={`Gráfico de intensidade de ${trend.symptom}`} /></Card> : null}
+        </>} right={<>
         <SectionLabel>REGISTROS</SectionLabel>
         <Card padded={false}>{entries.map((entry, index) => <TouchableOpacity key={entry._id} accessibilityRole="button" onPress={() => openEdit(entry)} style={[styles.row, index > 0 && styles.divider]}>
           <View style={[styles.badge, { backgroundColor: `${intensityColor(entry.intensity, colors)}22` }]}><Text style={[styles.badgeText, { color: intensityColor(entry.intensity, colors) }]}>{entry.intensity}</Text></View>
           <View style={{ flex: 1, gap: 2 }}><Text style={styles.rowTitle}>{dateTimeLabel(entry.recordedAt)}</Text>{entry.feeling ? <Text style={styles.muted}>{FEELINGS.find(item => item.id === entry.feeling)?.label}</Text> : null}{entry.notes ? <Text style={styles.muted} numberOfLines={3}>{entry.notes}</Text> : null}</View>
           <MaterialCommunityIcons name="pencil-outline" size={20} color={colors.textMuted} />
         </TouchableOpacity>)}</Card>
-      </> : null}
+      </>} /> : null}
       {sheet}
     </Screen>;
   }
 
-  return <Screen navigation={navigation} title="Diário de sintomas" subtitle={personName} fab={{ label: "Registrar sintoma", onPress: () => openNew() }}>
-    <ErrorText>{error}</ErrorText>
-    {loading && !trends.length ? <Loading /> : null}
-    {!loading && !trends.length && !error ? <Card><Empty icon="notebook-heart-outline" title="Anote como você está" text="Registre cada sintoma com uma nota de 0 a 10. O diário mostra se ele melhorou ou piorou e vira um resumo para levar à consulta." action={<PrimaryButton title="Registrar sintoma" icon="plus" onPress={() => openNew()} />} /></Card> : null}
+  const quick = <>
     {trends.length ? <Card>
       <Text style={styles.panelTitle}>Registro rápido</Text>
       <Text style={[styles.muted, { marginBottom: 10 }]}>Toque no sintoma para anotar como ele está agora.</Text>
       <View style={styles.suggestions}>{trends.slice(0, 6).map(item => <TouchableOpacity key={item.key} accessibilityRole="button" onPress={() => openNew(item.symptom)} style={styles.quick}><MaterialCommunityIcons name="plus" size={15} color={colors.primary} /><Text style={styles.suggestionText}>{item.symptom}</Text></TouchableOpacity>)}</View>
     </Card> : null}
+  </>;
+  const following = <>
     {trends.length ? <SectionLabel>ACOMPANHANDO</SectionLabel> : null}
     {trends.length ? <Card padded={false}>{trends.map((item, index) => {
       const style = trendStyle(item.trend, colors);
@@ -160,6 +163,13 @@ export default function SymptomDiaryScreen({ navigation, route }) {
         <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
       </TouchableOpacity>;
     })}</Card> : null}
+  </>;
+
+  return <Screen navigation={navigation} title="Diário de sintomas" subtitle={personName} fab={{ label: "Registrar sintoma", onPress: () => openNew() }}>
+    <ErrorText>{error}</ErrorText>
+    {loading && !trends.length ? <Loading /> : null}
+    {!loading && !trends.length && !error ? <Card><Empty icon="notebook-heart-outline" title="Anote como você está" text="Registre cada sintoma com uma nota de 0 a 10. O diário mostra se ele melhorou ou piorou e vira um resumo para levar à consulta." action={<PrimaryButton title="Registrar sintoma" icon="plus" onPress={() => openNew()} />} /></Card> : null}
+    {trends.length ? <Columns left={wide ? following : quick} right={wide ? quick : following} /> : null}
     {trends.length ? <Footnote>“Melhorou” e “piorou” comparam as suas duas últimas notas. O diário não faz diagnóstico.</Footnote> : null}
     {sheet}
   </Screen>;

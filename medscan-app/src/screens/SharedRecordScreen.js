@@ -1,3 +1,4 @@
+import Columns from "../components/Columns";
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -40,7 +41,7 @@ export default function SharedRecordScreen({ navigation, route }) {
 
   const brand = <View style={styles.brand}><MaterialCommunityIcons name="pulse" size={20} color={colors.primary} /><MedscanWordmark size={16} dark={colors.primary} light={colors.primaryMedium} /></View>;
 
-  if (!record) return <Screen navigation={navigation} title="Prontuário compartilhado" bottomTab={false} onBack={() => navigation.navigate("Welcome")}>
+  if (!record) return <Screen narrow navigation={navigation} title="Prontuário compartilhado" bottomTab={false} onBack={() => navigation.navigate("Welcome")}>
     {brand}
     {loading ? <Loading /> : null}
     {!loading && !preview ? <Card><Empty icon="link-variant-off" title="Link indisponível" text={error || "Este link não existe, expirou ou foi encerrado."} /></Card> : null}
@@ -67,12 +68,14 @@ export default function SharedRecordScreen({ navigation, route }) {
     {brand}
     <View style={styles.person}><Text style={styles.personName}>{record.person.name}</Text>{record.person.age != null ? <Text style={styles.muted}>{record.person.age} anos</Text> : null}<Text style={styles.muted}>Gerado em {dateTimeLabel(record.generatedAt)}</Text></View>
 
+    <Columns ratio={1} left={<>
     {has("allergies") ? <><SectionLabel>ALERGIAS</SectionLabel><Card style={styles.gap}>{listOrEmpty(record.allergies, item => <View key={item.name} style={styles.item}><MaterialCommunityIcons name="shield-alert-outline" size={18} color={colors.danger} /><View style={{ flex: 1 }}><Text style={styles.itemTitle}>{item.name}</Text>{item.reaction || item.severity ? <Text style={styles.muted}>{[item.reaction, item.severity].filter(Boolean).join(" · ")}</Text> : null}</View></View>, "Nenhuma alergia registrada.")}</Card></> : null}
 
     {has("medications") ? <><SectionLabel>MEDICAMENTOS EM USO</SectionLabel><Card style={styles.gap}>{listOrEmpty(record.medications, item => <View key={item.name + item.dose} style={styles.item}><MaterialCommunityIcons name="pill" size={18} color={colors.primary} /><View style={{ flex: 1 }}><Text style={styles.itemTitle}>{item.name} <Text style={styles.muted}>{item.dose}</Text></Text>{item.times?.length ? <Text style={styles.muted}>Horários: {item.times.join(", ")}</Text> : null}</View></View>, "Nenhum medicamento ativo registrado.")}</Card></> : null}
 
     {has("vitals") ? <><SectionLabel>SINAIS VITAIS (ÚLTIMA MEDIÇÃO)</SectionLabel><Card padded={false}>{record.vitals?.length ? record.vitals.map((vital, index) => <View key={vital.key} style={[styles.row, index > 0 && styles.divider]}><Text style={[styles.itemTitle, { flex: 1 }]}>{vital.label}</Text><View style={{ alignItems: "flex-end" }}><Text style={styles.value}>{typeof vital.value === "number" ? formatNumber(vital.value) : vital.value} <Text style={styles.muted}>{vital.unit}</Text></Text><Text style={styles.muted}>{dateTimeLabel(vital.at)}</Text></View></View>) : <Text style={[styles.muted, { padding: 16 }]}>Nenhuma medição registrada.</Text>}</Card></> : null}
 
+    </>} right={<>
     {has("labs") ? <><SectionLabel>EXAMES</SectionLabel><Card padded={false}>{record.labs?.length ? record.labs.map((lab, index) => <View key={lab.key} style={[styles.row, index > 0 && styles.divider]}>
       <View style={{ flex: 1, gap: 2 }}><Text style={styles.itemTitle}>{lab.name}</Text><Text style={styles.muted}>{longDay(lab.latest.date)}{lab.previous ? ` · anterior ${formatNumber(lab.previous.value)} em ${longDay(lab.previous.date)}` : ""}</Text>{lab.latest.referenceMin != null || lab.latest.referenceMax != null ? <Text style={styles.muted}>Ref. do laudo: {referenceLabel(lab.latest.referenceMin, lab.latest.referenceMax)}</Text> : null}</View>
       <Text style={styles.value}>{formatNumber(lab.latest.value)} <Text style={styles.muted}>{lab.latest.unit}</Text></Text>
@@ -89,6 +92,8 @@ export default function SharedRecordScreen({ navigation, route }) {
       <Text style={styles.itemTitle}>Última menstruação: {longDay(record.cycle.lastStart)}</Text>
       {record.cycle.averageCycle ? <Text style={styles.muted}>Ciclo médio de {record.cycle.averageCycle} dias{record.cycle.variation != null ? `, variação de ${record.cycle.variation} dias` : ""}{record.cycle.averagePeriod ? ` · menstruação de ${record.cycle.averagePeriod} dias` : ""}.</Text> : null}
     </Card></> : null}
+
+    </>} />
 
     <Footnote>Informações registradas pelo próprio paciente no MEDSCAN, sem verificação. Não substituem o prontuário clínico nem exames originais.</Footnote>
   </Screen>;

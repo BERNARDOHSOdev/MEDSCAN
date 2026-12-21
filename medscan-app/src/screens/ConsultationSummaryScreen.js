@@ -1,9 +1,10 @@
+import Columns from "../components/Columns";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAppTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
-import { useDesktop, desktopPage, desktopContent } from "../utils/responsive";
+import { useDesktop, desktopPage, desktopWide } from "../utils/responsive";
 import { fontFamily } from "../constants/theme";
 import api from "../api/client";
 import Header from "../components/Header";
@@ -49,17 +50,18 @@ export default function ConsultationSummaryScreen({ route, navigation }) {
     catch (failure) { setError(failure.message || "Não foi possível abrir a exportação. Tente novamente."); }
     finally { setPrinting(false); }
   }
-  return <SafeAreaView style={[styles.safe, desktop && desktopPage]}><ScrollView contentContainerStyle={[styles.content, desktop && desktopContent]}>
+  return <SafeAreaView style={[styles.safe, desktop && desktopPage]}><ScrollView contentContainerStyle={[styles.content, desktop && desktopWide]}>
     <Header title="Resumo para consulta" subtitle="Seu relato organizado para conversar com um profissional." onBack={() => navigation.goBack()} showBell={false} />
     {loading ? <ActivityIndicator color={colors.primary} accessibilityLabel="Carregando resumo" /> : null}
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     {!loading && !summary ? <Button title="Tentar novamente" onPress={() => setRevision(value => value + 1)} /> : null}
-    {summary ? <>
+    {summary ? <Columns ratio={0.6} left={<>
       <Card><Text style={styles.heading}>{summary.person}</Text><Text style={styles.note}>Gerado em {summary.generatedAt} · {summary.timezone}</Text><Text style={styles.note}>Revise antes de compartilhar. Este documento contém informações pessoais de saúde.</Text></Card>
       <Button title={Platform.OS === "web" ? "Imprimir ou salvar em PDF" : "Salvar ou compartilhar PDF"} icon="file-pdf-box" onPress={exportSummary} loading={printing} />
       {Platform.OS === "web" ? <Text style={styles.note}>Na janela de impressão, escolha “Salvar como PDF” para guardar o arquivo.</Text> : null}
+      </>} right={<>
       {summary.sections.map(section => <Card key={section.title}><Text style={styles.heading}>{section.title}</Text><Text style={styles.note}>{section.note}</Text>{section.entries.length ? section.entries.map((entry, index) => <View key={index} style={styles.entry}><Text style={styles.label}>{entry.title}</Text><Text selectable style={styles.copy}>{entry.body}</Text></View>) : <Text style={styles.copy}>Nenhuma medição registrada disponível.</Text>}</Card>)}
-    </> : null}
+    </>} /> : null}
   </ScrollView><BottomTab navigation={navigation} active="History" /></SafeAreaView>;
 }
 const createStyles = colors => StyleSheet.create({
