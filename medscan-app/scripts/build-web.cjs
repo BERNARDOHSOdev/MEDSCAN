@@ -19,6 +19,8 @@ if (apiUrl.protocol !== 'https:' || apiUrl.username || apiUrl.password ||
   process.exit(1);
 }
 
+require('./copy-pdfjs.cjs');
+
 const result = spawnSync(process.execPath, [require.resolve('expo/bin/cli'), 'export', '--platform', 'web'], {
   stdio: 'inherit',
   env: process.env

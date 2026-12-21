@@ -23,6 +23,7 @@ import CareScreen from "../screens/CareScreen";
 import VitalsScreen from "../screens/VitalsScreen";
 import CycleScreen from "../screens/CycleScreen";
 import LabResultsScreen from "../screens/LabResultsScreen";
+import ExamFilesScreen from "../screens/ExamFilesScreen";
 import SymptomDiaryScreen from "../screens/SymptomDiaryScreen";
 import DoctorShareScreen from "../screens/DoctorShareScreen";
 import SharedRecordScreen from "../screens/SharedRecordScreen";
@@ -39,6 +40,7 @@ const pageTitles = {
   Vitals: "Sinais vitais",
   Cycle: "Ciclo menstrual",
   LabResults: "Exames ao longo do tempo",
+  ExamFiles: "Meus exames",
   SymptomDiary: "Diário de sintomas",
   DoctorShare: "Compartilhar com médico",
   SharedRecord: "Prontuário compartilhado",
@@ -76,6 +78,7 @@ const linking = {
       Vitals: "sinais-vitais",
       Cycle: "ciclo",
       LabResults: "exames",
+      ExamFiles: "meus-exames",
       SymptomDiary: "diario-de-sintomas",
       DoctorShare: "compartilhar",
       SharedRecord: "compartilhado/:token",
@@ -138,6 +141,7 @@ export default function AppNavigator() {
         <Stack.Screen name="Vitals" component={VitalsScreen} />
         <Stack.Screen name="Cycle" component={CycleScreen} />
         <Stack.Screen name="LabResults" component={LabResultsScreen} />
+        <Stack.Screen name="ExamFiles" component={ExamFilesScreen} />
         <Stack.Screen name="SymptomDiary" component={SymptomDiaryScreen} />
         <Stack.Screen name="DoctorShare" component={DoctorShareScreen} />
         <Stack.Screen name="SharedRecord" component={SharedRecordScreen} />

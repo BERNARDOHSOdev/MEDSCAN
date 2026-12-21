@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const CycleEntry = require("../models/CycleEntry");
+const ExamFile = require("../models/ExamFile");
 const LabResult = require("../models/LabResult");
 const SymptomLog = require("../models/SymptomLog");
 const { personExists } = require("../services/people");
@@ -52,6 +53,13 @@ async function save(req, res, next) {
     let values;
     try { values = kind.validate({ ...(existing?.toObject() || {}), ...req.body }, clientToday(req.body.today)); }
     catch (error) { return res.status(400).json({ message: error.message }); }
+    // A result can point to the document it was typed from, if it belongs to
+    // the same account and person.
+    if (req.params.kind === "labs" && !existing && req.body.examFileId) {
+      const file = mongoose.isValidObjectId(req.body.examFileId) && await ExamFile.findOne({ _id: req.body.examFileId, userId: req.user._id, monitoredPersonId: personId }).select("_id").lean();
+      if (!file) return res.status(404).json({ message: "Arquivo do exame não encontrado." });
+      values.examFileId = file._id;
+    }
     const record = existing
       ? await kind.model.findOneAndUpdate({ _id: existing._id, userId: req.user._id }, { $set: values }, { new: true, runValidators: true })
       : await kind.model.create({ ...values, userId: req.user._id, monitoredPersonId: personId });

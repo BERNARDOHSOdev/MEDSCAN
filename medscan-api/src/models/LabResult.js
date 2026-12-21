@@ -12,6 +12,8 @@ const schema = new mongoose.Schema({
   referenceMax: { type: Number, default: null },
   date: { type: String, required: true },
   lab: { type: String, default: "", maxlength: 120 },
+  // Document in "Meus exames" these values were typed from, if any.
+  examFileId: { type: mongoose.Schema.Types.ObjectId, ref: "ExamFile", default: null },
   notes: { type: String, default: "", maxlength: 1000 }
 }, { timestamps: true });
 schema.index({ userId: 1, monitoredPersonId: 1, key: 1, date: -1 });

@@ -20,6 +20,11 @@ const profileSchema = new mongoose.Schema({
     type: Object,
     default: null
   },
+  // Accepted once, before the first exam file: { version, acceptedAt }.
+  examStorageConsent: {
+    type: Object,
+    default: null
+  },
   // Public emergency card. Only the fields the user typed here are ever shown
   // without login, and only while enabled is true.
   emergencyCard: {

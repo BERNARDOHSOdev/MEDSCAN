@@ -1,5 +1,5 @@
 import Columns from "../components/Columns";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAppTheme } from "../context/ThemeContext";
@@ -7,6 +7,9 @@ import { fontFamily } from "../constants/theme";
 import api from "../api/client";
 import MedscanWordmark from "../components/MedscanWordmark";
 import { Card, Empty, ErrorText, Field, Footnote, IconBubble, Loading, Pill, PrimaryButton, Screen, SectionLabel } from "../components/HealthUi";
+import ExamGrid from "../components/ExamGrid";
+import ExamViewer from "../components/ExamViewer";
+import { forgetExamImages, sharedSource } from "../components/ExamImage";
 import { SHARE_SECTIONS } from "../utils/shareSections";
 import { dateTimeLabel, longDay } from "../utils/healthDates";
 import { formatNumber, referenceLabel } from "../utils/labCatalog";
@@ -24,6 +27,9 @@ export default function SharedRecordScreen({ navigation, route }) {
   const [name, setName] = useState("");
   const [registry, setRegistry] = useState("");
   const [opening, setOpening] = useState(false);
+  const [exam, setExam] = useState(null);
+  const source = useMemo(() => sharedSource(token, record?.viewKey || ""), [token, record?.viewKey]);
+  useEffect(() => forgetExamImages, []);
 
   useEffect(() => {
     let active = true;
@@ -94,6 +100,9 @@ export default function SharedRecordScreen({ navigation, route }) {
     </Card></> : null}
 
     </>} />
+
+    {has("files") ? <><SectionLabel>ARQUIVOS DE EXAMES</SectionLabel>{record.files?.length ? <ExamGrid files={record.files} source={source} fullDate onOpen={setExam} /> : <Card><Text style={styles.muted}>Nenhum arquivo de exame guardado.</Text></Card>}
+      <ExamViewer file={exam} source={source} personName={record.person.name} onClose={() => setExam(null)} /></> : null}
 
     <Footnote>Informações registradas pelo próprio paciente no MEDSCAN, sem verificação. Não substituem o prontuário clínico nem exames originais.</Footnote>
   </Screen>;

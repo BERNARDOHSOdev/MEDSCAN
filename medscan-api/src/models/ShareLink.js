@@ -13,6 +13,8 @@ const schema = new mongoose.Schema({
   tokenHash: { type: String, required: true, unique: true },
   label: { type: String, default: "", maxlength: 80 },
   sections: { type: [String], default: [] },
+  // With the "files" section: only these exams, or every exam when empty.
+  examFileIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
   expiresAt: { type: Date, required: true },
   revokedAt: { type: Date, default: null },
   accesses: { type: [accessSchema], default: [] }

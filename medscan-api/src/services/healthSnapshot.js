@@ -1,13 +1,14 @@
 const Analysis = require("../models/Analysis");
 const CareRecord = require("../models/CareRecord");
 const CycleEntry = require("../models/CycleEntry");
+const ExamFile = require("../models/ExamFile");
 const LabResult = require("../models/LabResult");
 const Monitoring = require("../models/Monitoring");
 const SymptomLog = require("../models/SymptomLog");
 const { VITAL_FIELDS } = require("./vitalTypes");
 const { cycleSummary, labGroups, symptomTrends, todayIso } = require("./healthLogs");
 
-const SHARE_SECTIONS = ["allergies", "medications", "vitals", "labs", "symptoms", "vaccines", "cycle"];
+const SHARE_SECTIONS = ["allergies", "medications", "vitals", "labs", "symptoms", "vaccines", "cycle", "files"];
 const DEFAULT_SHARE_SECTIONS = ["allergies", "medications", "vitals", "labs", "symptoms", "vaccines"];
 const DAY = 86400000;
 
@@ -26,16 +27,20 @@ function latestVitals(records) {
 
 const scope = (userId, personId) => ({ userId, monitoredPersonId: personId });
 
+// Exams a link shows: the chosen ones, or all of that person.
+const examFilesQuery = (query, ids) => ids?.length ? { ...query, _id: { $in: ids } } : query;
+
 // Read-only picture of one person's record, limited to the chosen sections.
-async function buildSnapshot(userId, person, sections, today = todayIso()) {
+async function buildSnapshot(userId, person, sections, today = todayIso(), { examFileIds = [] } = {}) {
   const query = scope(userId, person.id);
   const want = section => sections.includes(section);
-  const [care, vitals, labs, symptoms, cycle] = await Promise.all([
+  const [care, vitals, labs, symptoms, cycle, files] = await Promise.all([
     want("allergies") || want("medications") || want("vaccines") ? CareRecord.find({ ...query, archived: { $ne: true } }).sort({ createdAt: -1 }).limit(500).lean() : [],
     want("vitals") ? Monitoring.find({ ...query, source: "recorded" }).sort({ measuredAt: -1 }).limit(200).lean() : [],
     want("labs") ? LabResult.find(query).sort({ date: -1 }).limit(500).lean() : [],
     want("symptoms") ? SymptomLog.find({ ...query, recordedAt: { $gte: new Date(Date.now() - 90 * DAY) } }).sort({ recordedAt: -1 }).limit(500).lean() : [],
-    want("cycle") ? CycleEntry.find(query).sort({ startDate: -1 }).limit(24).lean() : []
+    want("cycle") ? CycleEntry.find(query).sort({ startDate: -1 }).limit(24).lean() : [],
+    want("files") ? ExamFile.find(examFilesQuery(query, examFileIds)).sort({ date: -1 }).limit(200).lean() : []
   ]);
   const pick = ({ name, dose, times, startDate, endDate, reaction, severity, date, nextDate, notes }) => ({ name, dose, times, startDate, endDate, reaction, severity, date, nextDate, notes });
   return {
@@ -48,7 +53,8 @@ async function buildSnapshot(userId, person, sections, today = todayIso()) {
     ...(want("vitals") ? { vitals: latestVitals(vitals) } : {}),
     ...(want("labs") ? { labs: labGroups(labs).slice(0, 40).map(({ latest, previous, ...group }) => ({ ...group, latest: { date: latest.date, value: latest.value, unit: latest.unit, referenceMin: latest.referenceMin, referenceMax: latest.referenceMax }, previous: previous ? { date: previous.date, value: previous.value, unit: previous.unit } : null })) } : {}),
     ...(want("symptoms") ? { symptoms: symptomTrends(symptoms).map(({ latest, previous, ...trend }) => ({ ...trend, latest: { at: latest.recordedAt, intensity: latest.intensity, notes: latest.notes }, previous: previous ? { at: previous.recordedAt, intensity: previous.intensity } : null })) } : {}),
-    ...(want("cycle") ? { cycle: cycleSummary(cycle, today) } : {})
+    ...(want("cycle") ? { cycle: cycleSummary(cycle, today) } : {}),
+    ...(want("files") ? { files: files.map(({ _id, name, type, date, lab, format, pageCount, pages, thumb }) => ({ _id, name, type, date, lab, format, pageCount, files: pages.length, hasThumb: Boolean(thumb) })) } : {})
   };
 }
 
@@ -108,4 +114,4 @@ async function consultationChanges(userId, person, { since: requested, today = t
   };
 }
 
-module.exports = { SHARE_SECTIONS, DEFAULT_SHARE_SECTIONS, buildSnapshot, consultationChanges, latestVitals };
+module.exports = { examFilesQuery, SHARE_SECTIONS, DEFAULT_SHARE_SECTIONS, buildSnapshot, consultationChanges, latestVitals };

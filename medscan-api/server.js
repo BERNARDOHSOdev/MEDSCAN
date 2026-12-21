@@ -65,6 +65,7 @@ app.use("/api", requireDb, monitoringRoutes);
 app.use("/api/profile", requireDb, profileRoutes);
 app.use("/api/care", requireDb, require("./src/routes/careRoutes"));
 app.use("/api/health", requireDb, require("./src/routes/healthLogRoutes"));
+app.use("/api/exam-files", requireDb, require("./src/routes/examFileRoutes"));
 app.use("/api/public", requireDb, require("./src/routes/publicRoutes"));
 app.use("/api/push", requireDb, require("./src/routes/pushRoutes"));
 app.use("/api", requireDb, require("./src/routes/featureRoutes"));

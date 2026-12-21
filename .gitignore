@@ -11,3 +11,4 @@ medscan-api/.env
 medscan-app/.env
 medscan-api/uploads/*
 !medscan-api/uploads/.gitkeep
+medscan-app/public/vendor/

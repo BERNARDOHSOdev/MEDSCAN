@@ -37,7 +37,7 @@ function kindStyle(colors, isDark) {
   return Object.fromEntries(Object.entries(icons).map(([kind, icon]) => [kind, { icon, color: palette[kind] }]));
 }
 const TILES = [
-  ["Vitals", "heart-pulse", "Sinais vitais", "vital"], ["LabResults", "chart-timeline-variant", "Exames", "lab"],
+  ["Vitals", "heart-pulse", "Sinais vitais", "vital"], ["ExamFiles", "chart-timeline-variant", "Exames", "lab"],
   ["SymptomDiary", "notebook-heart-outline", "Sintomas", "symptom"], ["Cycle", "water-outline", "Ciclo", "cycle"],
   ["medication", "pill", "Remédios", "medication"], ["allergy", "shield-alert-outline", "Alergias", "allergy"],
   ["vaccine", "needle", "Vacinação", "vaccine"], ["appointment", "calendar-clock", "Consultas", "appointment"]

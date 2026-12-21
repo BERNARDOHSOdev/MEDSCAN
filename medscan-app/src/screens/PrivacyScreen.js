@@ -9,9 +9,10 @@ import { fontFamily } from "../constants/theme";
 import api from "../api/client";
 import { Card, ErrorText, Field, Footnote, IconBubble, ListRow, Loading, PrimaryButton, Screen, SectionLabel, Sheet } from "../components/HealthUi";
 import { dateTimeLabel, isoDay } from "../utils/healthDates";
+import { saveBlob } from "../utils/examUpload";
 import { downloadJson } from "../utils/downloadJson";
 
-const ICONS = { analyses: "creation", vitals: "heart-pulse", care: "pill", doses: "check-circle-outline", labs: "flask-outline", symptoms: "notebook-heart-outline", cycle: "water-outline", shares: "link-variant", devices: "devices" };
+const ICONS = { analyses: "creation", vitals: "heart-pulse", care: "pill", doses: "check-circle-outline", labs: "flask-outline", examFiles: "file-image-outline", symptoms: "notebook-heart-outline", cycle: "water-outline", shares: "link-variant", devices: "devices" };
 
 export default function PrivacyScreen({ navigation }) {
   const { colors, styles } = useAppTheme(createStyles);
@@ -21,6 +22,7 @@ export default function PrivacyScreen({ navigation }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
+  const [exportingExams, setExportingExams] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const [password, setPassword] = useState("");
@@ -42,6 +44,12 @@ export default function PrivacyScreen({ navigation }) {
     catch (_) { setError("Não foi possível gerar a cópia. Tente de novo."); }
     finally { setExporting(false); }
   }
+  async function exportExams() {
+    setExportingExams(true); setNotice(""); setError("");
+    try { const response = await api.get("/exam-files/export", { responseType: "blob", timeout: 600000 }); saveBlob(response.data, `medscan-exames-${isoDay()}.zip`); setNotice("Exames baixados em um arquivo .zip."); }
+    catch (_) { setError("Não foi possível baixar os exames. Tente de novo."); }
+    finally { setExportingExams(false); }
+  }
   function ask(kind) { setSheetError(""); setPassword(""); setTyped(""); setConfirm(kind); }
   async function run() {
     setBusy(true); setSheetError("");
@@ -62,6 +70,7 @@ export default function PrivacyScreen({ navigation }) {
   if (!token) return <Screen navigation={navigation} title="Privacidade e dados" tab="Profile"><Card><Text style={styles.muted}>Entre na sua conta para ver e controlar seus dados.</Text></Card></Screen>;
   const total = data?.categories.reduce((sum, item) => sum + item.count, 0) || 0;
   const card = data?.emergencyCard;
+  const examCount = data?.categories.find(item => item.id === "examFiles")?.count || 0;
 
   return <Screen navigation={navigation} title="Privacidade e dados" tab="Profile" onBack={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Profile")}>
     <View style={styles.hero}>
@@ -89,6 +98,7 @@ export default function PrivacyScreen({ navigation }) {
       <Card style={{ gap: 12 }}>
         <View style={styles.inline}><MaterialCommunityIcons name="download-outline" size={22} color={colors.primary} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>Baixar meus dados</Text><Text style={styles.muted}>Arquivo completo (JSON) com tudo o que está na sua conta.</Text></View></View>
         <PrimaryButton title="Baixar cópia" icon="download" variant="soft" loading={exporting} onPress={exportAll} />
+        {examCount ? <PrimaryButton title={examCount === 1 ? "Baixar 1 exame (PDF ou foto)" : `Baixar ${examCount} exames (PDFs e fotos)`} icon="folder-zip-outline" variant="soft" loading={exportingExams} onPress={exportExams} /> : null}
       </Card>
       <Card style={{ gap: 12 }}>
         <View style={styles.inline}><MaterialCommunityIcons name="account-remove-outline" size={22} color={colors.danger} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>Excluir minha conta</Text><Text style={styles.muted}>Apaga a conta e todos os registros, anexos, links e o cartão de emergência. Não dá para desfazer.</Text></View></View>
