@@ -4,6 +4,7 @@ import { getStoredItem, setStoredItem, removeStoredItem } from "../utils/storage
 import { readSavedSession, saveSession, clearSavedSession } from "../utils/authSession";
 
 import { requestSession } from "../api/authRequest";
+import { forgetPushOnThisDevice } from "../utils/pushNotifications";
 
 const AuthContext = createContext(null);
 const SESSION_KEY = "medscan.session";
@@ -157,6 +158,8 @@ export function AuthProvider({ children }) {
   }
 
   async function logout() {
+    // Stop this browser's reminders, using the session that is about to end (runs in the background).
+    if (tokenRef.current || USE_COOKIE_AUTH) forgetPushOnThisDevice(USE_COOKIE_AUTH ? null : tokenRef.current);
     tokenRef.current = null;
     clearSavedSession();
     setUser(null);
@@ -180,6 +183,7 @@ export function AuthProvider({ children }) {
 
   // Ends the session on every phone/computer (for example, after losing a device).
   async function logoutEverywhere() {
+    await forgetPushOnThisDevice(USE_COOKIE_AUTH ? null : tokenRef.current);
     await api.post("/auth/logout-all", null, { timeout: 60000 });
     return logout();
   }
