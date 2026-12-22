@@ -3,6 +3,7 @@
 export const VITAL_IDS = ["bloodPressure", "heartRate", "spo2", "temperature", "weight", "waist", "glucose"];
 export const PANEL_CARDS = {
   over: { title: "Suas medições", hint: "Cartão largo com 3 medidas à sua escolha", icon: "chart-line", group: "Sinais vitais", wide: true },
+  bmi: { title: "IMC", hint: "Na faixa certa para a sua idade", icon: "human-male-height", group: "Sinais vitais", full: true },
   appointment: { title: "Consulta", hint: "Próxima consulta marcada", icon: "calendar-clock", group: "Agenda" },
   vaccine: { title: "Vacina", hint: "Próxima dose da carteira", icon: "needle", group: "Agenda" },
   meds: { title: "Remédios hoje", hint: "Quantas doses já tomou", icon: "pill", group: "Agenda" },
@@ -24,7 +25,7 @@ export const panelLook = panel => PANEL_LOOKS.some(look => look.id === panel?.lo
 
 // Smart default: Ciclo only when the signup says female; otherwise the last exam.
 export function defaultPanel(sex) {
-  return { items: ["over", "appointment", sex === "female" ? "cycle" : "lab"], vitals: ["bloodPressure", "heartRate", "weight"] };
+  return { items: ["over", "bmi", "appointment", sex === "female" ? "cycle" : "lab"], vitals: ["bloodPressure", "heartRate", "weight"] };
 }
 
 // Anything unknown or damaged falls back to the default for that person.
@@ -55,13 +56,13 @@ export function toggleVital(panel, id) {
   return { ...panel, vitals: [...panel.vitals, id].slice(-3) };
 }
 
-// Rows for the grid: wide cards alone, small ones in pairs, a lone last one fills the row.
+// Rows for the grid: wide and full cards alone, small ones in pairs, a lone last one fills the row.
 export function panelRows(items, editing = false) {
   const rows = [];
   let pair = [];
   const flush = () => { if (pair.length) rows.push({ ids: pair, solo: pair.length === 1 && !editing }); pair = []; };
   for (const id of items) {
-    if (PANEL_CARDS[id]?.wide) { flush(); rows.push({ ids: [id], solo: true, wide: true }); continue; }
+    if (PANEL_CARDS[id]?.wide || PANEL_CARDS[id]?.full) { flush(); rows.push({ ids: [id], solo: true, wide: true }); continue; }
     pair.push(id);
     if (pair.length === 2) flush();
   }

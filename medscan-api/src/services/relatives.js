@@ -33,6 +33,13 @@ function birthDateOf(value, now = new Date()) {
   return value;
 }
 
+// Heights with their dates: a child's IMC needs the height of that time. One
+// entry per day, the latest 60.
+function heightLogWith(log, cm, now = new Date()) {
+  const kept = (Array.isArray(log) ? log : []).filter(item => new Date(item.at).toDateString() !== now.toDateString());
+  return cm ? [...kept, { cm, at: now }].slice(-60) : Array.isArray(log) ? log : [];
+}
+
 function list(value, { max, each, allowed, label }) {
   if (value == null) return [];
   if (!Array.isArray(value)) throw invalid(`${label} precisa ser uma lista.`);
@@ -79,6 +86,8 @@ function cleanRelative(body = {}, current = null, now = new Date()) {
     if (!Number.isFinite(number) || number < 30 || number > 260) throw invalid("Informe a altura em metros, por exemplo 1,58.");
     return Math.round(number);
   });
+  // Saving the form again with the same height is not a new measurement.
+  const heightLog = heightCm && heightCm !== current?.heightCm ? heightLogWith(current?.heightLog, heightCm, now) : current?.heightLog || [];
   const bloodType = pick("bloodType", value => { const item = value == null ? "" : value; if (!BLOOD_TYPES.includes(item)) throw invalid("Tipo sanguíneo inválido."); return item; });
   const specialNeeds = pick("specialNeeds", value => list(value, { max: SPECIAL_NEEDS.length, each: 40, allowed: SPECIAL_NEEDS, label: "Atenção especial" }));
   const conditions = pick("conditions", value => list(value, { max: 20, each: 60, label: "Condições" }));
@@ -98,7 +107,7 @@ function cleanRelative(body = {}, current = null, now = new Date()) {
 
   return {
     id: current?.id || `relative-${crypto.randomBytes(6).toString("hex")}`,
-    name, relation: relation || "", birthDate, age: age ?? null, sex, pregnant, heightCm, bloodType,
+    name, relation: relation || "", birthDate, age: age ?? null, sex, pregnant, pregnancy: pregnant ? current?.pregnancy || null : null, heightCm, heightLog, bloodType,
     specialNeeds, conditions, emergencyContact, doctor, reminders, aiProfile, emergencyCard, consent,
     icon: current?.icon || "account-heart",
     createdAt: current?.createdAt || now,
@@ -122,4 +131,4 @@ function aiPersonProfile(person) {
   return Object.keys(out).length ? out : null;
 }
 
-module.exports = { cleanRelative, aiPersonProfile, ageFrom, RELATIONS, SPECIAL_NEEDS, BLOOD_TYPES, CONSENT_VERSION };
+module.exports = { cleanRelative, birthDateOf, heightLogWith, aiPersonProfile, ageFrom, RELATIONS, SPECIAL_NEEDS, BLOOD_TYPES, CONSENT_VERSION };

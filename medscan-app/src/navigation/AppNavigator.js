@@ -21,6 +21,7 @@ import ConsultationSummaryScreen from "../screens/ConsultationSummaryScreen";
 
 import CareScreen from "../screens/CareScreen";
 import VitalsScreen from "../screens/VitalsScreen";
+import BmiScreen from "../screens/BmiScreen";
 import CycleScreen from "../screens/CycleScreen";
 import LabResultsScreen from "../screens/LabResultsScreen";
 import ExamFilesScreen from "../screens/ExamFilesScreen";
@@ -38,6 +39,7 @@ const Stack = createNativeStackNavigator();
 const pageTitles = {
   Care: "Cuidados e agenda",
   Vitals: "Sinais vitais",
+  Bmi: "IMC",
   Cycle: "Ciclo menstrual",
   LabResults: "Exames ao longo do tempo",
   ExamFiles: "Meus exames",
@@ -76,6 +78,7 @@ const linking = {
     screens: {
       Care: "cuidados",
       Vitals: "sinais-vitais",
+      Bmi: "imc",
       Cycle: "ciclo",
       LabResults: "exames",
       ExamFiles: "meus-exames",
@@ -139,6 +142,7 @@ export default function AppNavigator() {
         <Stack.Screen name="Analyze" component={AnalyzeScreen} />
         <Stack.Screen name="Care" component={CareScreen} />
         <Stack.Screen name="Vitals" component={VitalsScreen} />
+        <Stack.Screen name="Bmi" component={BmiScreen} />
         <Stack.Screen name="Cycle" component={CycleScreen} />
         <Stack.Screen name="LabResults" component={LabResultsScreen} />
         <Stack.Screen name="ExamFiles" component={ExamFilesScreen} />

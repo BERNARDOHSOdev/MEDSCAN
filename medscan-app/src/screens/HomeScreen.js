@@ -8,6 +8,7 @@ import Svg, { Circle } from "react-native-svg";
 import BottomTab from "../components/BottomTab";
 import { GlowBackground, PALETTE, Sparkline } from "../components/IosKit";
 import VitalsPanel from "../components/VitalsPanel";
+import { BmiCard } from "../components/BmiParts";
 import { CapsuleArtwork, RecordArtwork } from "../components/HomeArtwork";
 import { useAuth } from "../context/AuthContext";
 import { useAppTheme } from "../context/ThemeContext";
@@ -24,7 +25,7 @@ import { dayAndMonth, daysUntil, greetingFor, inDays, initials, measuredAgo, sho
 
 // Last look seen on this device, so the card doesn't change color while the profile loads.
 const LOOK_STORAGE_KEY = "medscan.panelLook";
-const EMPTY = { status: "loading", records: [], doses: [], vitals: [], cycle: null };
+const EMPTY = { status: "loading", records: [], doses: [], vitals: [], cycle: null, body: null };
 
 function Ring({ size, stroke, progress, color, track, children }) {
   const radius = (size - stroke) / 2, length = 2 * Math.PI * radius;
@@ -106,6 +107,7 @@ export default function HomeScreen({ navigation }) {
       const others = relatives.filter(item => Array.isArray(item?.data?.records) && Array.isArray(item?.data?.doses));
       setData({ status: "ready", records: [...care.data.records, ...others.flatMap(item => item.data.records.filter(record => record.kind === "medication"))], doses: [...care.data.doses, ...others.flatMap(item => item.data.doses)],
         people: Object.fromEntries(others.map(item => [item.person.id, item.person.name])),
+        body: profile?.data?.user || null,
         vitals: Array.isArray(history.data?.records) ? history.data.records : [], cycle: cycle.data?.summary || null });
     }).catch(() => { if (active) setData({ ...EMPTY, status: "error" }); });
     return () => { active = false; };
@@ -296,14 +298,17 @@ export default function HomeScreen({ navigation }) {
         <Text style={styles.tileCaption} numberOfLines={1}>{measuredAgo(latest.time)}</Text>
       </> : <><Text style={[styles.tileBig, { color: colors.textMuted }]}>—</Text><Text style={styles.tileAction}>Registrar</Text></>);
   };
-  const cardNode = id => id === "over" ? overview : id === "appointment" ? appointmentTile : id === "cycle" ? cycleTile : id === "vaccine" ? vaccineTile
+  const bmiCard = <BmiCard user={data.body || user} records={data.vitals} signedIn={signedIn} onPress={gated(() => navigation.navigate("Bmi"))} />;
+  const cardNode = id => id === "over" ? overview : id === "bmi" ? bmiCard : id === "appointment" ? appointmentTile : id === "cycle" ? cycleTile : id === "vaccine" ? vaccineTile
     : id === "meds" ? medsTile : id === "lab" ? labTile : id === "symptom" ? symptomTile : id === "allergy" ? allergyTile : id === "emergency" ? emergencyTile
     : id.startsWith("v_") ? vitalTile(id.slice(2)) : null;
   const cardTitle = id => id.startsWith("v_") ? vitalType(id.slice(2))?.title : PANEL_CARDS[id]?.title;
 
+  // The default four cards fit in one row on a computer.
+  const tight = !editing && panel.items.length === 4 && panel.items.includes("over");
   const frame = (id, index) => {
     const wide = PANEL_CARDS[id]?.wide;
-    return <Jiggle key={id} on={editing} seed={index} style={[desktop ? (wide ? styles.dWide : styles.dSmall) : styles.fill, { flexDirection: "column" }]}>
+    return <Jiggle key={id} on={editing} seed={index} style={[desktop ? (wide ? styles.dWide : styles.dSmall) : styles.fill, desktop && tight && { flexBasis: wide ? 380 : 172 }, { flexDirection: "column" }]}>
       <View pointerEvents={editing ? "none" : "auto"} style={{ flex: 1, flexDirection: "column" }}>{cardNode(id)}</View>
       {editing ? <>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Trocar ${cardTitle(id)} por outro card`} onPress={() => setPicker({ swap: id })} style={styles.editHit} />

@@ -121,6 +121,7 @@ export default function RelativeScreen({ navigation, route }) {
       <View style={s.list}>{[
         ["file-document-outline", tint.green, "Prontuário", "Exames, vacinas, consultas", () => navigation.navigate("History", { personId: id, revision: Date.now() })],
         ["heart-pulse", tint.blue, "Sinais vitais", "Pressão, glicose, peso", () => navigation.navigate("Vitals", { personId: id })],
+        ["human-male-height", tint.teal, "IMC", "Na faixa certa para a idade", () => navigation.navigate("Bmi", { personId: id })],
         ...(card ? [["card-account-phone-outline", tint.rose, "Cartão de emergência", "Ver como fica", () => navigation.navigate("EmergencyPublic", { id: card.publicId })]] : [])
       ].map(row)}</View>
       {card ? <TouchableOpacity accessibilityRole="button" onPress={() => copyOrShare(emergencyUrl(card.publicId), `Cartão de emergência de ${name}`).then(result => result === "copied" && setNotice("Link do cartão copiado.")).catch(() => {})} style={s.copy}>

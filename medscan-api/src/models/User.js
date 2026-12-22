@@ -23,7 +23,10 @@ const userSchema = new mongoose.Schema({
   birthDate: { type: String, default: "" },
   sex: { type: String, enum: ["female", "male", "na", ""], default: "" },
   heightCm: { type: Number, min: 30, max: 260, default: null },
+  heightLog: { type: [{ _id: false, cm: Number, at: Date }], default: [] },
   pregnant: { type: Boolean, default: false },
+  // { startedOn: "YYYY-MM-DD", weightBefore: kg, multiple }, for the weight gain on the IMC screen.
+  pregnancy: { type: Object, default: null },
   // Raising this number ends every open session (all devices) at once.
   sessionVersion: { type: Number, default: 0 },
   password: {
