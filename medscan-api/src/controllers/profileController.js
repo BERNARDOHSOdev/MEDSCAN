@@ -1,12 +1,13 @@
 const User = require("../models/User");
 const Profile = require("../models/Profile");
-const { cleanRelative } = require("../services/relatives");
+const { cleanRelative, ageFrom } = require("../services/relatives");
+const { cleanBody } = require("../services/bodyData");
 const { removeExamFiles } = require("../services/examFiles");
 const { CATEGORIES, removeUploads } = require("./privacyController");
 
 const MAX_RELATIVES = 12;
 
-const PANEL_ITEMS = ["over", "appointment", "cycle", "vaccine", "meds", "lab", "symptom", "allergy", "emergency",
+const PANEL_ITEMS = ["over", "bmi", "appointment", "cycle", "vaccine", "meds", "lab", "symptom", "allergy", "emergency",
   "v_bloodPressure", "v_heartRate", "v_spo2", "v_temperature", "v_weight", "v_waist", "v_glucose"];
 const PANEL_VITALS = ["bloodPressure", "heartRate", "spo2", "temperature", "weight", "waist", "glucose"];
 
@@ -19,6 +20,11 @@ function cleanHomePanel(value) {
   const items = unique(value.items, PANEL_ITEMS, 12), vitals = unique(value.vitals, PANEL_VITALS, 3);
   return value.items.length > 40 || value.vitals.length > 40 || !vitals.length ? null : { items, vitals, ...(PANEL_LOOKS.includes(value.look) ? { look: value.look } : {}) };
 }
+
+const bodyOf = user => ({
+  birthDate: user.birthDate || "", sex: user.sex || "", heightCm: user.heightCm ?? null, heightLog: user.heightLog || [],
+  pregnant: user.pregnant === true, pregnancy: user.pregnancy || null
+});
 
 async function getProfile(req, res, next) {
   try {
@@ -33,7 +39,8 @@ async function getProfile(req, res, next) {
         id: req.user._id,
         name: req.user.name,
         email: req.user.email,
-        age: req.user.age
+        age: req.user.age,
+        ...bodyOf(req.user)
       },
       profile
     });
@@ -88,6 +95,29 @@ function badRequest(res, error) {
   return false;
 }
 
+// Birth date, sex, height and pregnancy of the account holder ("self") or of a
+// relative, saved from the IMC screen without going through the full form.
+async function updateBody(req, res, next) {
+  try {
+    const personId = req.body?.personId || "self", now = new Date();
+    const clean = current => { const out = cleanBody(req.body, current, now); return out.birthDate ? { ...out, age: ageFrom(out.birthDate, now) } : out; };
+    if (personId === "self") {
+      let changes;
+      try { changes = clean(req.user); } catch (error) { if (badRequest(res, error)) return; throw error; }
+      const user = await User.findByIdAndUpdate(req.user._id, { $set: changes }, { returnDocument: "after" });
+      return res.json({ id: "self", name: user.name, age: user.age ?? null, ...bodyOf(user) });
+    }
+    const profile = await Profile.findOne({ userId: req.user._id }).lean();
+    const current = profile?.relatives?.find(person => person.id === personId);
+    if (!current) return res.status(404).json({ message: "Familiar não encontrado." });
+    let changes;
+    try { changes = clean(current); } catch (error) { if (badRequest(res, error)) return; throw error; }
+    const relative = { ...current, ...changes, updatedAt: now };
+    await Profile.updateOne({ userId: req.user._id, "relatives.id": current.id }, { $set: { "relatives.$": relative } });
+    return res.json(relative);
+  } catch (error) { next(error); }
+}
+
 async function createRelative(req, res, next) {
   try {
     const profile = await Profile.findOne({ userId: req.user._id }).lean();
@@ -137,6 +167,7 @@ module.exports = {
   cleanHomePanel,
   getProfile,
   updateProfile,
+  updateBody,
   createRelative,
   updateRelative,
   deleteRelative

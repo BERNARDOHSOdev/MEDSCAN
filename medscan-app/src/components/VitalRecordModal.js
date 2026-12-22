@@ -13,7 +13,7 @@ const dateText = date => `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${d
 const timeText = date => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 const display = (value, field) => field.decimals ? Number(value).toFixed(field.decimals).replace(".", ",") : String(value);
 
-export default function VitalRecordModal({ type, personId, personName, visible, onClose, onSaved }) {
+export default function VitalRecordModal({ type, personId, personName, visible, start, onClose, onSaved }) {
   const { colors, styles, isDark } = useAppTheme(createStyles);
   const [values, setValues] = useState({});
   const [measuredAt, setMeasuredAt] = useState(new Date());
@@ -29,7 +29,7 @@ export default function VitalRecordModal({ type, personId, personName, visible, 
   useEffect(() => {
     if (!visible || !type) return;
     const now = new Date();
-    setValues(Object.fromEntries(type.fields.map(field => [field.key, field.initial])));
+    setValues(Object.fromEntries(type.fields.map(field => [field.key, start?.[field.key] ?? field.initial])));
     setMeasuredAt(now); setDateInput(dateText(now)); setTimeInput(timeText(now)); setEditingDate(false);
     setContext(null); setNote(""); setError(""); setEditing(null);
   }, [visible, type]);

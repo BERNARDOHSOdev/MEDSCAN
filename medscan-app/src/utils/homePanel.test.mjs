@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { defaultPanel, normalizePanel, removeCard, addCard, replaceCard, moveCard, toggleVital, panelRows, panelLook } from "./homePanel.js";
 
 test("Ciclo is only in the default panel when the signup says female", () => {
-  assert.deepEqual(defaultPanel("female").items, ["over", "appointment", "cycle"]);
-  for (const sex of ["male", "na", "", undefined]) assert.deepEqual(defaultPanel(sex).items, ["over", "appointment", "lab"]);
+  assert.deepEqual(defaultPanel("female").items, ["over", "bmi", "appointment", "cycle"]);
+  for (const sex of ["male", "na", "", undefined]) assert.deepEqual(defaultPanel(sex).items, ["over", "bmi", "appointment", "lab"]);
 });
 test("a damaged saved layout falls back to the default", () => {
   assert.deepEqual(normalizePanel(null, "male"), defaultPanel("male"));
@@ -12,7 +12,7 @@ test("a damaged saved layout falls back to the default", () => {
   assert.deepEqual(normalizePanel({ items: ["over"], vitals: [] }, "female"), defaultPanel("female"));
 });
 test("edit actions never duplicate or lose cards", () => {
-  let panel = defaultPanel("male");
+  let panel = removeCard(defaultPanel("male"), "bmi");
   panel = removeCard(panel, "lab");
   assert.deepEqual(panel.items, ["over", "appointment"]);
   panel = addCard(addCard(panel, "vaccine"), "vaccine");

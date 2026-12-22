@@ -1,6 +1,7 @@
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const User = require("../models/User");
+const { heightLogWith } = require("../services/relatives");
 const PasswordReset = require("../models/PasswordReset");
 const mailer = require("../services/mailer");
 const Profile = require("../models/Profile");
@@ -87,6 +88,7 @@ async function register(req, res, next) {
       birthDate,
       sex,
       heightCm,
+      heightLog: heightLogWith([], heightCm),
       pregnant: sex === "female" && req.body.pregnant === true,
       password: hashedPassword
     });

@@ -14,6 +14,7 @@ import { fontFamily } from "../constants/theme";
 import api from "../api/client";
 import BottomTab from "../components/BottomTab";
 import VitalRecordModal from "../components/VitalRecordModal";
+import { BMI_ICON, bmiColors } from "../components/BmiParts";
 import { getMonitoredPeople } from "../utils/monitoredPeople";
 import { PERIODS, VITAL_TYPES, contextOf, formatVital, vitalHistory, vitalType } from "../utils/vitalTypes";
 
@@ -170,6 +171,10 @@ export default function VitalsScreen({ navigation, route }) {
             <Text style={styles.tileSub} numberOfLines={1}>{latest ? when(latest.time) : "Toque para registrar"}</Text>
           </TouchableOpacity>;
         })}
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="IMC, na faixa certa para a idade" onPress={() => navigation.navigate("Bmi", { personId })} style={[styles.card, styles.tile, desktop ? styles.tileDesktop : { width: "48.3%" }]}>
+          <View style={styles.tileHead}><RoundIcon name={BMI_ICON} color={bmiColors(isDark).tint} size={32} iconSize={17} /><Text style={styles.tileLabel} numberOfLines={1}>IMC</Text><MaterialCommunityIcons name="chevron-right" size={18} color={colors.textMuted} /></View>
+          <Text style={[styles.tileText, { marginTop: "auto" }]}>Peso e altura na faixa certa para a idade</Text>
+        </TouchableOpacity>
       </View>
       <Text style={styles.footnote}>Os valores aparecem no resumo para consulta em PDF, junto com o contexto de cada medição.</Text>
     </ScrollView>
@@ -206,6 +211,7 @@ const createStyles = colors => StyleSheet.create({
   tileLabel: { flex: 1, fontFamily, fontSize: 13, fontWeight: "600", color: colors.text },
   tileValue: { fontFamily, fontSize: 27, fontWeight: "600", letterSpacing: -0.8, color: colors.text, marginTop: "auto", paddingTop: 14 },
   tileUnit: { fontSize: 12.5, fontWeight: "500", letterSpacing: 0, color: colors.textMuted },
+  tileText: { fontFamily, fontSize: 14, lineHeight: 19, fontWeight: "600", color: colors.text },
   tileSub: { fontFamily, fontSize: 12, color: colors.textMuted, marginTop: 6 },
   addSmall: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   rowValue: { fontFamily, fontSize: 17, fontWeight: "600", color: colors.text },
