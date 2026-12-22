@@ -9,6 +9,7 @@ import { useAuth } from "../context/AuthContext";
 import { fontFamily } from "../constants/theme";
 import api from "../api/client";
 import ExamGrid from "../components/ExamGrid";
+import ExamScanner from "../components/ExamScanner";
 import ExamTabs from "../components/ExamTabs";
 import ExamViewer from "../components/ExamViewer";
 import { forgetExamImages } from "../components/ExamImage";
@@ -45,6 +46,8 @@ export default function ExamFilesScreen({ navigation, route }) {
   const [choosing, setChoosing] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [form, setForm] = useState(null);
+  // Photos being turned into a PDF: { files, open }.
+  const [scan, setScan] = useState(null);
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -91,17 +94,22 @@ export default function ExamFilesScreen({ navigation, route }) {
   async function pick(kind) {
     setFormError("");
     try {
-      const chosen = await chooseFiles(kind);
+      const chosen = await chooseFiles(kind === "scan" ? "camera" : kind);
       if (!chosen.length) return;
+      if (kind === "scan") { setScan({ files: chosen, open: true }); setChoosing(false); return; }
       setPreparing(true);
-      const prepared = kind === "pdf" ? await preparePdf(chosen[0]) : await preparePhotos(chosen);
-      const total = prepared.pages.reduce((sum, page) => sum + page.size, 0);
-      setForm({ prepared: { ...prepared, total, preview: prepared.thumb ? URL.createObjectURL(prepared.thumb) : null }, name: nameFromFile(prepared.filename), type: "blood", person: person === "all" ? "self" : person, date: brDate(isoDay()), lab: "", consent: false });
+      startForm(kind === "pdf" ? await preparePdf(chosen[0]) : await preparePhotos(chosen));
       setChoosing(false);
     } catch (failure) { setFormError(failure.message || "Não foi possível abrir o arquivo."); }
     finally { setPreparing(false); }
   }
+  function startForm(prepared) {
+    const total = prepared.pages.reduce((sum, page) => sum + page.size, 0);
+    setForm({ prepared: { ...prepared, total, preview: prepared.thumb ? URL.createObjectURL(prepared.thumb) : null }, name: nameFromFile(prepared.filename), type: "blood", person: person === "all" ? "self" : person, date: brDate(isoDay()), lab: "", consent: false });
+  }
   function closeForm() { if (form?.prepared?.preview) URL.revokeObjectURL(form.prepared.preview); setForm(null); setFormError(""); }
+  // Leaving the form of a scan goes back to its pages instead of losing them.
+  function leaveForm() { if (form?.prepared?.scanned) setScan(current => current && { ...current, open: true }); closeForm(); }
   function edit(file) { setOpenId(null); setFormError(""); setForm({ id: file._id, name: file.name, type: file.type, person: file.monitoredPersonId, date: brDate(file.date), lab: file.lab || "", consent: true }); }
 
   async function save() {
@@ -124,7 +132,7 @@ export default function ExamFilesScreen({ navigation, route }) {
         setFilter("all"); setQuery(""); setPerson(current => current === "all" || current === fields.monitoredPersonId ? current : "all");
       }
       setNotice(form.id ? "Alterações salvas." : "Exame guardado.");
-      closeForm(); setRevision(value => value + 1);
+      closeForm(); setScan(null); setRevision(value => value + 1);
     } catch (failure) { setFormError(failure.response?.data?.message || "Não foi possível guardar. Verifique a conexão e tente de novo."); }
     finally { setSaving(false); }
   }
@@ -161,7 +169,7 @@ export default function ExamFilesScreen({ navigation, route }) {
     {notice ? <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text> : null}
     {error ? <Card style={{ gap: 12 }}><ErrorText>{error}</ErrorText><PrimaryButton title="Tentar de novo" icon="refresh" variant="soft" onPress={() => setRevision(value => value + 1)} /></Card> : null}
     {loading && !data ? <Loading /> : null}
-    {data && !files.length ? <Card><Empty icon="file-image-plus-outline" title="Guarde seus exames aqui" text="Tire foto do papel ou escolha o PDF que o laboratório mandou. Na consulta, é só abrir." action={<PrimaryButton title="Adicionar primeiro exame" icon="plus" onPress={startAdding} />} /></Card> : null}
+    {data && !files.length ? <Card><Empty icon="file-image-plus-outline" title="Guarde seus exames aqui" text="Escaneie o papel com a câmera ou escolha o PDF que o laboratório mandou. Na consulta, é só abrir." action={<PrimaryButton title="Adicionar primeiro exame" icon="plus" onPress={startAdding} />} /></Card> : null}
     {files.length && !visible.length ? <Card><Empty icon="file-search-outline" title="Nenhum exame encontrado" text="Tente outro nome ou limpe os filtros." action={<PrimaryButton title="Limpar filtros" variant="soft" onPress={() => { setPerson("all"); setFilter("all"); setQuery(""); }} />} /></Card> : null}
     {groups.map((group, index) => <View key={group.year} style={{ gap: 10 }}>
       <View style={styles.year}><SectionTitle title={group.year} colors={colors} first={index === 0} /><Text style={styles.muted}>{group.files.length} {group.files.length === 1 ? "arquivo" : "arquivos"}</Text></View>
@@ -174,8 +182,9 @@ export default function ExamFilesScreen({ navigation, route }) {
     <Sheet visible={choosing} title="Adicionar exame" busy={preparing} onClose={() => setChoosing(false)}>
       <Text style={styles.muted}>Como está o seu exame?</Text>
       <View style={{ gap: 10 }}>
-        {option("camera", "camera", "Tirar foto do papel", "Uma página")}
+        {option("scan", "line-scan", "Escanear papel", "Recorta a folha, limpa a imagem e vira PDF, com uma ou mais páginas")}
         {option("pdf", "file-pdf-box", "Escolher PDF", "O arquivo que o laboratório mandou, até 10 MB")}
+        {option("camera", "camera", "Tirar foto simples", "Raio-X e outras imagens, sem recorte")}
         {option("gallery", "image-multiple-outline", "Escolher da galeria", "Até 10 fotos do mesmo exame")}
       </View>
       {preparing ? <View style={styles.privacy}><Text style={styles.muted}>Preparando o arquivo…</Text></View> : null}
@@ -183,7 +192,9 @@ export default function ExamFilesScreen({ navigation, route }) {
       <View style={styles.privacy}><MaterialCommunityIcons name="lock-outline" size={20} color={colors.primary} /><Text style={[styles.muted, { flex: 1 }]}>Só você vê seus arquivos. Eles não vão para a IA nem para o médico sem você mandar.</Text></View>
     </Sheet>
 
-    <Sheet visible={Boolean(form)} title={form?.id ? "Editar exame" : "Guardar exame"} busy={saving} onClose={closeForm} footer={<><ErrorText>{formError}</ErrorText><PrimaryButton title={form?.id ? "Salvar" : "Guardar exame"} icon="check" loading={saving} onPress={save} />{saving && !form?.id ? <Text accessibilityLiveRegion="polite" style={[styles.muted, { textAlign: "center" }]}>{progress >= 1 ? "Guardando com segurança…" : `Enviando ${Math.round(progress * 100)}%`}</Text> : null}</>}>
+    {scan ? <ExamScanner visible={scan.open} files={scan.files} onClose={() => setScan(null)} onDone={prepared => { setFormError(""); setScan(current => ({ ...current, open: false })); startForm(prepared); }} /> : null}
+
+    <Sheet visible={Boolean(form)} title={form?.id ? "Editar exame" : "Guardar exame"} busy={saving} onClose={leaveForm} footer={<><ErrorText>{formError}</ErrorText><PrimaryButton title={form?.id ? "Salvar" : "Guardar exame"} icon="check" loading={saving} onPress={save} />{saving && !form?.id ? <Text accessibilityLiveRegion="polite" style={[styles.muted, { textAlign: "center" }]}>{progress >= 1 ? "Guardando com segurança…" : `Enviando ${Math.round(progress * 100)}%`}</Text> : null}</>}>
       {form ? <>
         {form.prepared ? <View style={styles.preview}>
           <View style={styles.previewImage}>{form.prepared.preview ? <Image source={{ uri: form.prepared.preview }} accessibilityLabel="Prévia do exame" style={{ width: "100%", height: "100%" }} resizeMode="cover" /> : <MaterialCommunityIcons name="file-pdf-box" size={36} color={colors.primary} />}</View>
