@@ -34,7 +34,7 @@ async function save(req, res, next) {
     try { values = validateCare({ ...(existing?.toObject() || {}), ...req.body }, existing?.kind || req.body.kind); }
     catch (error) { return res.status(400).json({ message: error.message }); }
     const record = existing
-      ? await CareRecord.findOneAndUpdate({ _id: existing._id, userId: req.user._id }, { $set: values }, { new: true, runValidators: true })
+      ? await CareRecord.findOneAndUpdate({ _id: existing._id, userId: req.user._id }, { $set: values }, { returnDocument: "after", runValidators: true })
       : await CareRecord.create({ ...values, userId: req.user._id, monitoredPersonId: personId });
     return res.status(existing ? 200 : 201).json(record);
   } catch (error) { next(error); }
@@ -47,7 +47,7 @@ async function takeDose(req, res, next) {
     const { date, time } = req.body;
     if (!validDate(date) || !validTime(time) || !record.times.includes(time) || (record.startDate && date < record.startDate) || (record.endDate && date > record.endDate) || Date.parse(date) > Date.now() + 86400000) return res.status(400).json({ message: "Data ou horário fora da agenda deste medicamento." });
     const query = { userId: req.user._id, monitoredPersonId: record.monitoredPersonId, medicationId: record._id, date, time };
-    const dose = await MedicationDose.findOneAndUpdate(query, { $setOnInsert: { ...query, name: record.name, dose: record.dose, takenAt: new Date() } }, { upsert: true, new: true, runValidators: true });
+    const dose = await MedicationDose.findOneAndUpdate(query, { $setOnInsert: { ...query, name: record.name, dose: record.dose, takenAt: new Date() } }, { upsert: true, returnDocument: "after", runValidators: true });
     res.json(dose);
   } catch (error) { if (error.code === 11000) return res.status(409).json({ message: "Esta tomada já foi registrada. Atualize a agenda." }); next(error); }
 }

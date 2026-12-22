@@ -1,6 +1,7 @@
 const User = require("../models/User");
 const Profile = require("../models/Profile");
 const { cleanRelative } = require("../services/relatives");
+const { removeExamFiles } = require("../services/examFiles");
 const { CATEGORIES, removeUploads } = require("./privacyController");
 
 const MAX_RELATIVES = 12;
@@ -66,7 +67,7 @@ async function updateProfile(req, res, next) {
         ...(settings ? { settings } : {}),
         ...(panel !== undefined ? { homePanel: panel } : {})
       },
-      { new: true, upsert: true }
+      { returnDocument: "after", upsert: true }
     );
 
     const user = await User.findById(req.user._id).select("-password");
@@ -123,6 +124,7 @@ async function deleteRelative(req, res, next) {
     if (!current) return res.status(404).json({ message: "Familiar não encontrado." });
     const scope = { userId, monitoredPersonId: current.id };
     await removeUploads(userId, { monitoredPersonId: current.id });
+    await removeExamFiles(scope);
     const results = await Promise.all(Object.values(CATEGORIES).filter(({ model }) => model.schema?.path("monitoredPersonId")).map(({ model }) => model.deleteMany(scope)));
     await Profile.updateOne({ userId }, { $pull: { relatives: { id: current.id } } });
     return res.json({ deleted: results.reduce((sum, result) => sum + (result?.deletedCount || 0), 0) });

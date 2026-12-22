@@ -34,7 +34,7 @@ async function remindersForUser(userId, now) {
 
 async function sendSnoozed(now) {
   for (let i = 0; i < 100; i += 1) {
-    const item = await PushDelivery.findOneAndUpdate({ sent: false, sendAt: { $lte: now } }, { $set: { sent: true } }, { new: true }).lean();
+    const item = await PushDelivery.findOneAndUpdate({ sent: false, sendAt: { $lte: now } }, { $set: { sent: true } }, { returnDocument: "after" }).lean();
     if (!item) return;
     await sendToUser(item.userId, item.payload).catch(error => console.error("Lembrete adiado falhou:", error.message));
   }

@@ -5,7 +5,8 @@ export const SHARE_SECTIONS = [
   { id: "labs", label: "Exames", icon: "flask-outline" },
   { id: "symptoms", label: "Diário de sintomas", icon: "notebook-heart-outline" },
   { id: "vaccines", label: "Vacinas", icon: "needle" },
-  { id: "cycle", label: "Ciclo menstrual", icon: "water-outline" }
+  { id: "cycle", label: "Ciclo menstrual", icon: "water-outline" },
+  { id: "files", label: "Arquivos de exames", icon: "file-image-outline" }
 ];
 export const DEFAULT_SECTIONS = ["allergies", "medications", "vitals", "labs", "symptoms", "vaccines"];
 export const DURATIONS = [{ id: 1, label: "1 hora" }, { id: 24, label: "24 horas" }, { id: 72, label: "3 dias" }, { id: 168, label: "7 dias" }];

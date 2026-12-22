@@ -39,6 +39,8 @@ test('relatives are validated on create and the client cannot send a raw list th
 
 test('editing or removing an unknown relative is refused, and removal erases only that person', async () => {
   const Analysis = require('../models/Analysis');
+  const ExamFile = require('../models/ExamFile');
+  const findExams = ExamFile.find; let examQuery; ExamFile.find = query => { examQuery = query; return { lean: async () => [] }; };
   const original = { find: Profile.findOne, update: Profile.updateOne, deletes: models.map(model => model.deleteMany), analyses: Analysis.find };
   let uploadQuery; Analysis.find = query => { uploadQuery = query; return { select: () => ({ lean: async () => [] }) }; };
   const deleted = []; let pulled;
@@ -55,7 +57,8 @@ test('editing or removing an unknown relative is refused, and removal erases onl
     assert.ok(deleted.every(filter => filter.userId === 'owner' && filter.monitoredPersonId === 'relative-1'));
     assert.deepEqual(pulled, { relatives: { id: 'relative-1' } });
     assert.equal(uploadQuery.monitoredPersonId, 'relative-1');
-  } finally { Profile.findOne = original.find; Profile.updateOne = original.update; models.forEach((model, index) => { model.deleteMany = original.deletes[index]; }); Analysis.find = original.analyses; }
+    assert.deepEqual(examQuery, { userId: 'owner', monitoredPersonId: 'relative-1' });
+  } finally { ExamFile.find = findExams; Profile.findOne = original.find; Profile.updateOne = original.update; models.forEach((model, index) => { model.deleteMany = original.deletes[index]; }); Analysis.find = original.analyses; }
 });
 
 test('the Início panel layout is cleaned before it is saved', async () => {

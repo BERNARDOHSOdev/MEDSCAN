@@ -211,7 +211,7 @@ async function resetPassword(req, res, next) {
     if (typeof token !== "string" || !/^[A-Za-z0-9_-]{40,64}$/.test(token)) return invalid();
     const weak = passwordProblem(password);
     if (weak) return res.status(400).json({ message: weak });
-    const reset = await PasswordReset.findOneAndUpdate({ tokenHash: hashToken(token), usedAt: null, expiresAt: { $gt: new Date() } }, { $set: { usedAt: new Date() } }, { new: true });
+    const reset = await PasswordReset.findOneAndUpdate({ tokenHash: hashToken(token), usedAt: null, expiresAt: { $gt: new Date() } }, { $set: { usedAt: new Date() } }, { returnDocument: "after" });
     if (!reset) return invalid();
     const hashed = await bcrypt.hash(password, 10);
     const updated = await User.updateOne({ _id: reset.userId }, { $set: { password: hashed }, $inc: { sessionVersion: 1 } });

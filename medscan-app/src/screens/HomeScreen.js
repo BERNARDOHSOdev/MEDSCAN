@@ -410,7 +410,7 @@ export default function HomeScreen({ navigation }) {
     { icon: "file-document-outline", label: "Prontuário", on: true, go: () => navigation.navigate("History") },
     { icon: "card-account-details-star-outline", label: "Emergência", go: () => signedIn ? navigation.navigate("EmergencyCard") : needLogin() },
     { icon: "needle", label: "Vacinas", go: () => signedIn ? openCare("vaccine") : needLogin() },
-    { icon: "flask-outline", label: "Exames", go: () => signedIn ? navigation.navigate("LabResults", { personId: "self" }) : needLogin() }
+    { icon: "flask-outline", label: "Exames", go: () => signedIn ? navigation.navigate("ExamFiles", { personId: "self" }) : needLogin() }
   ];
   const quick = <View style={[styles.card, styles.quick, desktop && styles.fill]}>
     <Text style={styles.cardTitle}>Acesso rápido</Text>

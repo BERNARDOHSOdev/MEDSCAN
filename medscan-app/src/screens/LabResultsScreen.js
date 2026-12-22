@@ -12,6 +12,7 @@ import { Card, Empty, ErrorText, Field, Footnote, Loading, Pill, PrimaryButton, 
 import { brDate, isoDay, longDay, parseBrDate, shortDay } from "../utils/healthDates";
 import { formatNumber, parseNumber, referenceLabel, suggestExams } from "../utils/labCatalog";
 import { changesSummary, compareTwo, demoLabData } from "../utils/labComparison";
+import ExamTabs from "../components/ExamTabs";
 import usePersonName from "../utils/usePersonName";
 
 const BLUE = "#4F7FC0", BLUE_DARK = "#8FB5E8";
@@ -95,6 +96,13 @@ export default function LabResultsScreen({ navigation, route }) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [savedCount, setSavedCount] = useState(0);
+  // The "Arquivos" tab only exists when the server can keep files.
+  const [filesEnabled, setFilesEnabled] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api.get("/exam-files?only=status").then(response => active && setFilesEnabled(response.data?.enabled === true)).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -120,7 +128,9 @@ export default function LabResultsScreen({ navigation, route }) {
   useEffect(() => {
     if (!route.params?.newRecord) return;
     openNew();
-    navigation.setParams({ newRecord: undefined });
+    const file = route.params.fromFile;
+    if (file) setForm({ ...emptyForm(file.date, file.lab || ""), file });
+    navigation.setParams({ newRecord: undefined, fromFile: undefined });
   }, [route.params?.newRecord]);
   function openEdit(record) {
     if (demo) return; setFormError(""); setSavedCount(0); setForm({ id: record._id, name: record.name, value: String(record.value).replace(".", ","), unit: record.unit || "", min: record.referenceMin != null ? String(record.referenceMin).replace(".", ",") : "", max: record.referenceMax != null ? String(record.referenceMax).replace(".", ",") : "", date: brDate(record.date), lab: record.lab || "", notes: record.notes || "" }); }
@@ -134,10 +144,10 @@ export default function LabResultsScreen({ navigation, route }) {
     if ((form.min.trim() && referenceMin == null) || (form.max.trim() && referenceMax == null)) { setFormError("A referência precisa ser um número. Deixe em branco se o laudo não traz."); return; }
     setSaving(true); setFormError("");
     try {
-      const body = { name: form.name.trim(), value, unit: form.unit.trim(), referenceMin, referenceMax, date, lab: form.lab.trim(), notes: form.notes.trim(), monitoredPersonId: personId, today: isoDay() };
+      const body = { name: form.name.trim(), value, unit: form.unit.trim(), referenceMin, referenceMax, date, lab: form.lab.trim(), notes: form.notes.trim(), monitoredPersonId: personId, today: isoDay(), ...(form.file ? { examFileId: form.file.id } : {}) };
       if (form.id) await api.patch(`/health/labs/${form.id}`, body); else await api.post("/health/labs", body);
       setRevision(value => value + 1);
-      if (another) { setSavedCount(count => count + 1); setForm(emptyForm(date, form.lab)); } else setForm(null);
+      if (another) { setSavedCount(count => count + 1); setForm({ ...emptyForm(date, form.lab), file: form.file }); } else setForm(null);
     } catch (failure) { setFormError(failure.response?.data?.message || "Não foi possível salvar. Tente de novo."); }
     finally { setSaving(false); }
   }
@@ -156,6 +166,7 @@ export default function LabResultsScreen({ navigation, route }) {
     {form?.id ? <PrimaryButton title="Apagar resultado" variant="soft" color={colors.danger} disabled={saving} onPress={remove} /> : null}
   </>}>
     {form ? <>
+      {form.file ? <Text style={styles.muted}>Digite os valores que aparecem em “{form.file.name}”, de {longDay(form.file.date)}.</Text> : null}
       <Field label="Exame" value={form.name} onChangeText={name => setForm({ ...form, name })} placeholder="Ex.: Hemoglobina glicada" maxLength={120} />
       {!form.id && suggestions.length && !suggestions.some(item => item.name === form.name) ? <View style={styles.suggestions}>{suggestions.map(item => <TouchableOpacity key={item.name} accessibilityRole="button" onPress={() => setForm({ ...form, name: item.name, unit: form.unit || item.unit || "" })} style={styles.suggestion}><Text style={styles.suggestionText}>{item.name}</Text></TouchableOpacity>)}</View> : null}
       <View style={{ flexDirection: "row", gap: 12 }}>
@@ -215,6 +226,7 @@ export default function LabResultsScreen({ navigation, route }) {
   }
 
   return <Screen navigation={navigation} title="Exames ao longo do tempo" subtitle={demo ? "Exemplo" : personName} fab={demo ? null : { label: "Adicionar resultado de exame", text: "Adicionar", onPress: () => openNew() }}>
+    {filesEnabled && !demo ? <ExamTabs active="results" onChange={() => navigation.replace("ExamFiles", { personId })} /> : null}
     {demo ? <DemoBanner onExit={exitDemo} /> : null}
     <ErrorText>{error}</ErrorText>
     {loading && !groups.length ? <Loading /> : null}

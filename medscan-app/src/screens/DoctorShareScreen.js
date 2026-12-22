@@ -1,5 +1,5 @@
 import Columns from "../components/Columns";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -36,11 +36,20 @@ export default function DoctorShareScreen({ navigation, route }) {
     return () => { active = false; };
   }, [revision]));
 
+  // Coming from an exam: the link starts with only that file selected.
+  const examFile = route.params?.examFile;
+  useEffect(() => {
+    if (!examFile) return;
+    setFormError("");
+    setForm({ hours: 24, sections: ["files"], label: "", examFile });
+    navigation.setParams({ examFile: undefined, revision: undefined });
+  }, [examFile?.id, route.params?.revision]);
+
   async function create() {
     if (!form.sections.length) { setFormError("Escolha pelo menos uma parte do prontuário."); return; }
     setBusy(true); setFormError("");
     try {
-      const response = await api.post("/shares", { monitoredPersonId: personId, hours: form.hours, sections: form.sections, label: form.label.trim() });
+      const response = await api.post("/shares", { monitoredPersonId: personId, hours: form.hours, sections: form.sections, ...(form.examFile && form.sections.includes("files") ? { examFileIds: [form.examFile.id] } : {}), label: form.label.trim() });
       setForm(null); setCreated({ ...response.data, url: shareUrl(response.data.token) }); setCopied(""); setRevision(value => value + 1);
     } catch (failure) { setFormError(failure.response?.data?.message || "Não foi possível criar o link. Tente de novo."); }
     finally { setBusy(false); }
@@ -72,7 +81,7 @@ export default function DoctorShareScreen({ navigation, route }) {
       </TouchableOpacity>
       {open ? <View style={styles.linkBody}>
         <Text style={styles.label}>O que está visível</Text>
-        <Text style={styles.muted}>{link.sections.map(id => SHARE_SECTIONS.find(item => item.id === id)?.label).filter(Boolean).join(", ")}</Text>
+        <Text style={styles.muted}>{link.sections.map(id => id === "files" && link.files ? `${link.files} ${link.files === 1 ? "arquivo de exame" : "arquivos de exames"}` : SHARE_SECTIONS.find(item => item.id === id)?.label).filter(Boolean).join(", ")}</Text>
         <Text style={styles.label}>Quem acessou</Text>
         {link.accesses.length ? link.accesses.map((access, i) => <View key={i} style={styles.access}>
           <MaterialCommunityIcons name="account-circle-outline" size={22} color={colors.primary} />
@@ -104,7 +113,7 @@ export default function DoctorShareScreen({ navigation, route }) {
       {form ? <>
         <Field label="Para quem? (só você vê)" value={form.label} onChangeText={label => setForm({ ...form, label })} placeholder="Ex.: Dra. Paula, cardiologista" maxLength={80} />
         <View style={{ gap: 8 }}><Text style={styles.label}>Vale por</Text><Segmented options={DURATIONS} value={form.hours} onChange={hours => setForm({ ...form, hours })} /></View>
-        <View style={{ gap: 8 }}><Text style={styles.label}>O que o médico pode ver</Text><Chips multiple options={SHARE_SECTIONS} value={form.sections} onChange={sections => setForm({ ...form, sections })} /><Text style={styles.hint}>O ciclo menstrual fica de fora, a menos que você marque.</Text></View>
+        <View style={{ gap: 8 }}><Text style={styles.label}>O que o médico pode ver</Text><Chips multiple options={SHARE_SECTIONS} value={form.sections} onChange={sections => setForm({ ...form, sections })} /><Text style={styles.hint}>{form.examFile && form.sections.includes("files") ? `De arquivos, o médico verá só “${form.examFile.name}”.` : form.sections.includes("files") ? "O médico verá todos os PDFs e fotos de exames desta pessoa." : "O ciclo menstrual e os arquivos de exames ficam de fora, a menos que você marque."}</Text></View>
       </> : null}
     </Sheet>
 

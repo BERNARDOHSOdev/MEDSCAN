@@ -16,7 +16,7 @@ const shortcuts = [
   { kind: "vital", label: "Sinal vital", icon: "heart-pulse", route: "Vitals", plain: true },
   { kind: "medication", label: "Remédio", icon: "pill", route: "Medications", params: { section: "medication" } },
   { kind: "symptom", label: "Sintoma", icon: "notebook-heart-outline", route: "SymptomDiary" },
-  { kind: "lab", label: "Exame", icon: "test-tube", route: "LabResults" },
+  { kind: "lab", label: "Exame", icon: "test-tube", route: "ExamFiles" },
   { kind: "vaccine", label: "Vacina", icon: "needle", route: "Vaccination", params: { section: "vaccine" } },
   { kind: "cycle", label: "Menstruação", icon: "water-outline", route: "Cycle" },
   { kind: "allergy", label: "Alergia", icon: "shield-alert-outline", route: "Allergies", params: { section: "allergy" } }

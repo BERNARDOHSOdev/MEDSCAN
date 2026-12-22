@@ -10,7 +10,7 @@
     "start:tunnel": "expo start --tunnel",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web",
+    "web": "node scripts/copy-pdfjs.cjs && expo start --web",
     "build:web": "node scripts/build-web.cjs",
     "preview:web": "expo serve"
   },
@@ -30,6 +30,7 @@
     "expo-print": "~57.0.2",
     "expo-sharing": "~57.0.20",
     "expo-status-bar": "~57.0.1",
+    "pdfjs-dist": "6.5.438",
     "qrcode": "^1.5.4",
     "react": "19.2.3",
     "react-dom": "19.2.3",
