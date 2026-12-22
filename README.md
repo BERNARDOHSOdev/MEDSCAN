@@ -8,7 +8,7 @@
 
 **🏆 1º lugar na Categoria APP da 13ª Mostra de Tecnologia da FUNEC Riacho — 24 de novembro de 2026**
 
-O MEDSCAN é uma plataforma web responsiva para organizar informações de saúde, registrar cuidados do dia a dia e oferecer orientações iniciais por inteligência artificial. O projeto foi desenvolvido para a Mostra de Tecnologia de 2026.
+O MEDSCAN é uma plataforma web responsiva para organizar informações de saúde, registrar cuidados do dia a dia e oferecer orientações iniciais por inteligência artificial. O projeto nasceu para a Mostra de Tecnologia de 2026 e continua em desenvolvimento.
 
 **Acesse a demonstração:** [medscan-h9jq.onrender.com](https://medscan-h9jq.onrender.com)
 
@@ -37,7 +37,7 @@ O MEDSCAN conquistou o **1º lugar na Categoria de Aplicativos (APP)** da **13ª
 
 ## 🎯 Objetivo do Projeto
 
-Desenvolver uma plataforma acessível pelo celular e computador que ajude pessoas a registrar sintomas, exames, medicamentos, consultas, vacinas, alergias e medições de saúde em um só lugar. O sistema organiza esses dados para facilitar o acompanhamento pessoal e a preparação para conversas com profissionais de saúde.
+Desenvolver uma plataforma acessível pelo celular e computador que ajude pessoas a registrar sintomas, exames, medicamentos, consultas, vacinas, alergias, ciclo menstrual e medições de saúde em um só lugar. O sistema organiza esses dados para facilitar o acompanhamento pessoal e a preparação para conversas com profissionais de saúde.
 
 ## 👥 Público-Alvo
 
@@ -54,7 +54,7 @@ Além disso, muitas pessoas têm dúvidas ao ler termos de saúde e não sabem q
 
 ## 💡 Solução Proposta
 
-O MEDSCAN reúne registros pessoais de saúde em uma interface simples e adaptada para celular e computador. A pessoa pode relatar o que sente, receber uma orientação inicial estruturada por IA, guardar esse conteúdo no prontuário, acompanhar a rotina de cuidados e gerar um resumo para levar à consulta.
+O MEDSCAN reúne registros pessoais de saúde em uma interface simples e adaptada para celular e computador. A pessoa pode relatar o que sente, receber uma orientação inicial estruturada por IA, guardar esse conteúdo no prontuário, acompanhar a rotina de cuidados e levar tudo organizado para a consulta, em um resumo ou em um link temporário para o médico.
 
 A ideia central é apoiar quatro etapas: **relatar, entender, organizar e consultar**.
 
@@ -70,20 +70,51 @@ Usuário revisa as informações antes de falar com um profissional
 
 ## 🌿 Funcionalidades do Sistema
 
-- Cadastro e login; no site/PWA a sessão pode ficar salva no aparelho ("Manter conectado"), renovada a cada uso e encerrada após 7 dias sem uso, ao sair ou em "Sair em todos os aparelhos".
-- Perfil pessoal e cadastro de familiares ou pessoas acompanhadas.
-- Relato de sintomas com duração, intensidade e contexto adicional.
-- Envio de imagem de exame ou documento para análise orientativa por IA.
+### Início e conta
+
+- Início com o próximo remédio e um painel de cartões que a pessoa escolhe e organiza.
+- Cadastro em etapas e login; no site/PWA a sessão pode ficar salva no aparelho ("Manter conectado"), renovada a cada uso e encerrada após 7 dias sem uso, ao sair ou em "Sair em todos os aparelhos".
+- Cadastro de familiares ou pessoas acompanhadas, cada uma com seus próprios registros.
+- Instalação na tela inicial do celular (PWA), tema claro e escuro e layout adaptado para celular e computador.
+
+### Orientação por IA
+
+- Conversa com o assistente para relatar sintomas, com duração, intensidade e contexto adicional.
+- Envio de imagem de exame ou documento para análise orientativa.
 - Resultado estruturado com resumo, achados relevantes, sinais de atenção, próximos passos e limites da análise.
-- Complementos de um relato, preservando o histórico das respostas anteriores.
-- Prontuário digital com linha do tempo, filtros e busca por registros.
-- Calendário horizontal de medicamentos, com horários e confirmação de tomada.
-- Calendário mensal de consultas, com perguntas, documentos e orientações para o encontro.
-- Registro de alergias e carteira pessoal de vacinação.
-- Registro manual de frequência cardíaca e glicose, com histórico e gráficos.
-- Central de notificações de análises recentes dentro do sistema.
-- Geração de resumo para consulta, com opção de salvar ou imprimir em PDF.
-- Tema claro e escuro, layout responsivo e navegação adaptada para celular e computador.
+- Checagem de sinais de emergência antes da IA, com indicação do SAMU (192).
+- Uso da IA somente com o consentimento da pessoa e com limite diário de análises por conta.
+
+### Medições e acompanhamento
+
+- Registro manual de pressão arterial, frequência cardíaca, saturação de oxigênio, temperatura, peso, circunferência abdominal e glicemia, com histórico e gráficos.
+- IMC com a faixa adequada para adultos, pessoas com 60 anos ou mais e crianças e adolescentes de 5 a 19 anos. Para gestantes, acompanha o ganho de peso. As fontes estão em [docs/IMC.md](docs/IMC.md).
+- Ciclo menstrual e diário de sintomas.
+- Resultados de exames com comparação entre datas.
+
+### Rotina de cuidados
+
+- Medicamentos por dia e horário, com confirmação de tomada.
+- Calendário de consultas, com perguntas, documentos e orientações para o encontro.
+- Alergias e carteira de vacinação com situação das doses.
+- Central de notificações.
+
+### Consulta e compartilhamento
+
+- Prontuário digital com linha do tempo, filtros e busca.
+- Modo consulta e resumo para salvar ou imprimir em PDF.
+- Link temporário para o médico, de 1 hora a 7 dias, com escolha do que será mostrado, registro de acessos e opção de encerrar antes.
+- Cartão de emergência que, quando ativado, pode ser aberto sem login.
+
+### Privacidade
+
+- Exportação dos dados, exclusão por categoria e exclusão da conta.
+
+### Recursos que dependem de configuração no servidor
+
+- **Meus exames:** galeria de PDFs e fotos, que exige um armazenamento privado. Veja [docs/ARQUIVOS-DE-EXAMES.md](docs/ARQUIVOS-DE-EXAMES.md).
+- **Lembretes no aparelho:** notificações push, que exigem chaves VAPID.
+- **Recuperação de senha:** exige um serviço de envio de e-mail.
 
 ## ✅ Requisitos Funcionais
 
@@ -96,6 +127,10 @@ Usuário revisa as informações antes de falar com um profissional
 - **RF07:** permitir organizar medicamentos por dia e horário, registrando tomadas realizadas.
 - **RF08:** permitir organizar consultas em calendário e registrar preparação para o atendimento.
 - **RF09:** gerar um resumo de informações para consulta.
+- **RF10:** calcular o IMC e compará-lo com a faixa adequada para a idade da pessoa.
+- **RF11:** permitir compartilhar partes do prontuário por um link temporário e revogável.
+- **RF12:** permitir exibir um cartão de emergência sem login, quando ativado pela pessoa.
+- **RF13:** permitir exportar e excluir os próprios dados.
 
 ## 🛡️ Requisitos Não Funcionais
 
@@ -114,7 +149,7 @@ Usuário revisa as informações antes de falar com um profissional
 - **Back-end:** Node.js e Express.
 - **Banco de dados:** MongoDB Atlas e Mongoose.
 - **Autenticação:** JSON Web Token (JWT) e bcryptjs.
-- **Recursos adicionais:** integração com provedores de IA, upload de imagens, geração de PDF e gráficos.
+- **Recursos adicionais:** integração com provedores de IA, upload de imagens, geração de PDF, gráficos e notificações push.
 - **Hospedagem:** Render.
 - **Versionamento:** Git e GitHub.
 
@@ -130,8 +165,9 @@ MEDSCAN/
 │   ├── src/
 │   ├── scripts/
 │   └── package.json
+├── docs/                 # Faixas do IMC e armazenamento de exames
 ├── output/               # Materiais e documentação do projeto
-├── README.md             # Apresentação técnica para a Mostra
+├── README.md             # Apresentação do projeto
 └── FEIRA.md              # Preparação da demonstração
 ```
 
@@ -141,16 +177,17 @@ O protótipo funcional pode ser explorado no link abaixo, em computador ou celul
 
 - [Abrir MEDSCAN](https://medscan-h9jq.onrender.com)
 
-Principais telas: boas-vindas e login, início, análise por IA, prontuário, medicamentos, consultas, vacinação, alergias, monitoramento, notificações e perfil.
+Principais telas: boas-vindas e login, início, assistente por IA, prontuário, medicamentos, consultas, vacinação, alergias, exames, monitoramento, IMC, ciclo, diário de sintomas, modo consulta, link para o médico, cartão de emergência, notificações, privacidade e perfil.
 
 ## 🔐 Controle de Acesso
 
 | Perfil | Permissões |
 | --- | --- |
 | **Usuário autenticado** | Gerencia seu perfil, pessoas acompanhadas e os registros vinculados à própria conta. |
-| **Visitante** | Pode acessar somente telas públicas de apresentação e criar uma conta. |
+| **Quem recebe um link do prontuário** | Vê somente as partes escolhidas pela pessoa, enquanto o link estiver válido. |
+| **Visitante** | Pode acessar as telas públicas, criar uma conta e abrir um cartão de emergência ativado, se tiver o link. |
 
-O protótipo não possui um painel administrativo clínico. O acompanhamento de familiares ocorre dentro da conta responsável e não representa compartilhamento automático com médicos ou outras contas.
+O protótipo não possui um painel administrativo clínico. O acompanhamento de familiares ocorre dentro da conta responsável e não representa compartilhamento automático com médicos ou outras contas. O link para o médico só existe quando a pessoa o cria.
 
 ## 📅 Cronograma do Projeto
 
@@ -160,7 +197,8 @@ O protótipo não possui um painel administrativo clínico. O acompanhamento de 
 | 2 | Modelagem das funções e do fluxo de navegação | Equipe MEDTECH | Concluída |
 | 3 | Desenvolvimento da interface, API e banco de dados | Equipe MEDTECH | Concluída |
 | 4 | Testes de navegação, responsividade e integração | Equipe MEDTECH | Em andamento |
-| 5 | Preparação da demonstração para a Mostra de Tecnologia | Equipe MEDTECH | Em andamento |
+| 5 | Preparação e apresentação na Mostra de Tecnologia | Equipe MEDTECH | Concluída |
+| 6 | Melhorias depois da Mostra | Equipe MEDTECH | Em andamento |
 
 ## 👨‍💻 Integrantes da Equipe
 
@@ -173,7 +211,7 @@ O protótipo não possui um painel administrativo clínico. O acompanhamento de 
 | Laura Massula | Equipe MEDTECH | Pesquisa e apresentação do projeto. |
 | Pedro Henrique | Equipe MEDTECH | Desenvolvimento e documentação do projeto. |
 
-> As responsabilidades são colaborativas e podem ser atualizadas pela equipe antes da entrega final.
+> As responsabilidades são colaborativas e podem ser atualizadas pela equipe.
 
 ## ▶️ Como Executar o Projeto Localmente
 
@@ -213,13 +251,22 @@ Depois, execute:
 npm run web
 ```
 
+### 3. Rodar os testes
+
+Execute dentro de `medscan-api` e de `medscan-app`:
+
+```bash
+npm test
+```
+
 Para usar o MEDSCAN sem instalar nada, acesse a versão publicada no Render: [medscan-h9jq.onrender.com](https://medscan-h9jq.onrender.com).
 
 ## ⚠️ Limites e Cuidados
 
 - O MEDSCAN é um protótipo educacional e não substitui profissionais de saúde.
 - As respostas da IA podem estar incompletas ou incorretas e devem ser avaliadas com senso crítico.
-- Os cartões de sinais vitais exibidos na página inicial usam valores demonstrativos quando não há registros reais.
+- As faixas do IMC e os textos de orientação ainda precisam da revisão de um profissional de saúde.
+- O IMC é uma triagem e não avalia sozinho a saúde de uma pessoa.
 - O sistema ainda não realiza medição automática por sensores ou dispositivos vestíveis.
 - Glicose e pressão arterial exigem instrumentos próprios de medição; não podem ser obtidas apenas pela interface ou por um sensor de frequência cardíaca.
 - Para a demonstração, devem ser utilizados dados fictícios e sem informações pessoais de visitantes.
@@ -229,11 +276,13 @@ Para usar o MEDSCAN sem instalar nada, acesse a versão publicada no Render: [me
 - Realizar testes de usabilidade com usuários.
 - Revisar a clareza das orientações com profissionais da área da saúde.
 - Ampliar recursos de privacidade e proteção de dados.
-- Estudar a integração futura de um sensor de frequência cardíaca para fins demonstrativos.
+- Estudar a integração futura com sensores e dispositivos vestíveis.
 
 ## 📚 Referências
 
 - Organização Mundial da Saúde. [Ethics and governance of AI for health](https://www.who.int/publications/i/item/9789240084759).
+- Ministério da Saúde. [Guia para a organização da Vigilância Alimentar e Nutricional](https://bvsms.saude.gov.br/bvs/publicacoes/guia_organizacao_vigilancia_alimentar_nutricional.pdf).
+- Organização Mundial da Saúde. [BMI-for-age (5-19 years)](https://www.who.int/tools/growth-reference-data-for-5to19-years/indicators/bmi-for-age).
 - Brasil. [Lei Geral de Proteção de Dados Pessoais — LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm).
 
 ---
