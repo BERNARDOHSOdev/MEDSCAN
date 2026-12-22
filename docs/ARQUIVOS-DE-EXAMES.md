@@ -37,6 +37,12 @@ Nunca coloque essas chaves no site, no GitHub ou em variáveis `EXPO_PUBLIC`. Se
 - O médico só vê arquivos quando a pessoa marca "Arquivos de exames" no link temporário, e só depois de se identificar.
 - Apagar o exame, o familiar ou a conta apaga também os arquivos, de forma definitiva (o Backblaze guarda versões, e a API apaga cada uma). Em "Privacidade e dados" dá para baixar todos em um .zip.
 
+## Escanear papel
+
+Em **Adicionar exame > Escanear papel**, a foto vira uma página de PDF. O próprio aparelho acha a folha, corrige o ângulo, tira as sombras e junta até 10 páginas. Nenhuma foto sai do aparelho antes de **Guardar exame**, não há IA nem serviço externo, e o servidor recebe um PDF comum. Se a folha não aparece bem (papel branco em mesa branca, por exemplo), a pessoa arrasta os quatro cantos. O texto fica como imagem: não dá para copiar nem buscar dentro do PDF.
+
+Código: `medscan-app/src/utils/scanImage.js` (imagem), `imagePdf.js` (PDF) e `src/components/ExamScanner.js` (tela).
+
 ## Limites
 
 PDF de até 10 MB, ou até 10 fotos por exame (25 MB no total). As fotos são reduzidas no aparelho antes do envio.

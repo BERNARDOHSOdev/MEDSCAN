@@ -25,9 +25,9 @@ export function chooseFiles(kind) {
   });
 }
 
-const toBlob = (canvas, quality) => new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Não foi possível preparar a imagem.")), "image/jpeg", quality));
+export const toBlob = (canvas, quality) => new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Não foi possível preparar a imagem.")), "image/jpeg", quality));
 
-async function decode(file) {
+export async function decode(file) {
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();
@@ -38,7 +38,7 @@ async function decode(file) {
   finally { URL.revokeObjectURL(url); }
 }
 
-function draw(source, width, height, crop) {
+export function draw(source, width, height, crop) {
   const canvas = document.createElement("canvas");
   canvas.width = width; canvas.height = height;
   const context = canvas.getContext("2d");
@@ -49,7 +49,7 @@ function draw(source, width, height, crop) {
 }
 
 // Fills the card: the top of a document, the center of a photo.
-function thumbnail(source, sourceWidth, sourceHeight, top) {
+export function thumbnail(source, sourceWidth, sourceHeight, top) {
   const ratio = THUMB.width / THUMB.height;
   const width = Math.min(sourceWidth, sourceHeight * ratio), height = width / ratio;
   return toBlob(draw(source, THUMB.width, THUMB.height, { x: (sourceWidth - width) / 2, y: top ? 0 : (sourceHeight - height) / 2, width, height }), 0.8);
