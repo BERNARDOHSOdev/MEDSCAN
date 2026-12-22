@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dayAndMonth, daysUntil, inDays, initials, measuredAgo, sparkPoints, sparkValues } from "./homeOverview.js";
+import { dayAndMonth, daysUntil, inDays, initials, measuredAgo, sparkPoints, sparkValues, vitalChange } from "./homeOverview.js";
 
 test("counts calendar days and labels them", () => {
   assert.equal(daysUntil("2026-12-21", "2026-12-17"), 4);
@@ -41,4 +41,14 @@ test("greeting follows the time of day and keeps the name short", async () => {
   assert.equal(greetingFor(2), "Boa noite,");
   assert.equal(shortName("Ana Souza Lima"), "Ana Lima");
   assert.equal(shortName("Ana"), "Ana");
+});
+
+test("change against the previous record, never for blood pressure or equal values", () => {
+  const weight = { id: "weight", unit: "kg", fields: [{ key: "weight" }] };
+  const history = values => values.map(value => ({ value: { weight: value } }));
+  assert.equal(vitalChange(history([71.6, 72.4]), weight), "↓ 0,8 kg");
+  assert.equal(vitalChange(history([72, 71]), weight), "↑ 1 kg");
+  assert.equal(vitalChange(history([72, 72]), weight), null);
+  assert.equal(vitalChange(history([72]), weight), null);
+  assert.equal(vitalChange([{ value: {} }, { value: {} }], { id: "bloodPressure", fields: [{ key: "systolic" }] }), null);
 });

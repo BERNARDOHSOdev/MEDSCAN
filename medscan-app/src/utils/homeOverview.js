@@ -39,6 +39,15 @@ export function sparkValues(history, key, limit = 8) {
   return history.slice(0, limit).map(item => item.value[key]).filter(Number.isFinite).reverse();
 }
 
+// "↓ 0,8 kg" against the previous record. Blood pressure has two numbers, so it
+// gets no change; equal values get none either.
+export function vitalChange(history, type) {
+  if (type.id === "bloodPressure" || history.length < 2) return null;
+  const { key } = type.fields[0];
+  const change = Number((history[0].value[key] - history[1].value[key]).toFixed(1));
+  return change ? `${change > 0 ? "↑" : "↓"} ${String(Math.abs(change)).replace(".", ",")} ${type.unit}` : null;
+}
+
 // Maps values to "x,y" points inside a width x height box (with a small margin).
 export function sparkPoints(values, width, height, margin = 4) {
   if (values.length < 2 || width <= 0) return [];

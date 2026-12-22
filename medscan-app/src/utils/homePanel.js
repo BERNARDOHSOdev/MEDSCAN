@@ -1,5 +1,5 @@
 // The cards of "Seu painel" on Início: which ones, in which order, and which
-// three measurements the green card shows. Pure helpers, no screen code.
+// three measurements the vitals card shows. Pure helpers, no screen code.
 export const VITAL_IDS = ["bloodPressure", "heartRate", "spo2", "temperature", "weight", "waist", "glucose"];
 export const PANEL_CARDS = {
   over: { title: "Suas medições", hint: "Cartão largo com 3 medidas à sua escolha", icon: "chart-line", group: "Sinais vitais", wide: true },
@@ -15,6 +15,12 @@ export const PANEL_CARDS = {
 export const PANEL_IDS = [...Object.keys(PANEL_CARDS), ...VITAL_IDS.map(id => `v_${id}`)];
 export const GROUPS = ["Sinais vitais", "Agenda", "Saúde"];
 export const MAX_CARDS = 12;
+// Looks of the measurements card, on Início and Prontuário alike.
+export const PANEL_LOOKS = [
+  { id: "strong", label: "Verde forte", hint: "3 medidas lado a lado" },
+  { id: "focus", label: "Menta", hint: "1 medida grande com gráfico" }
+];
+export const panelLook = panel => PANEL_LOOKS.some(look => look.id === panel?.look) ? panel.look : PANEL_LOOKS[0].id;
 
 // Smart default: Ciclo only when the signup says female; otherwise the last exam.
 export function defaultPanel(sex) {
@@ -26,7 +32,8 @@ export function normalizePanel(saved, sex) {
   if (!saved || !Array.isArray(saved.items) || !Array.isArray(saved.vitals)) return defaultPanel(sex);
   const items = [...new Set(saved.items)].filter(id => PANEL_IDS.includes(id)).slice(0, MAX_CARDS);
   const vitals = [...new Set(saved.vitals)].filter(id => VITAL_IDS.includes(id)).slice(0, 3);
-  return vitals.length ? { items, vitals } : defaultPanel(sex);
+  const look = PANEL_LOOKS.some(option => option.id === saved.look) ? { look: saved.look } : {};
+  return vitals.length ? { items, vitals, ...look } : { ...defaultPanel(sex), ...look };
 }
 
 export const removeCard = (panel, id) => ({ ...panel, items: panel.items.filter(item => item !== id) });

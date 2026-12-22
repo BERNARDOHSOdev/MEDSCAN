@@ -64,6 +64,8 @@ test('editing or removing an unknown relative is refused, and removal erases onl
 test('the Início panel layout is cleaned before it is saved', async () => {
   const { cleanHomePanel } = require('./profileController');
   assert.deepEqual(cleanHomePanel({ items: ['over', 'cycle', 'cycle', 'hack', 'v_glucose'], vitals: ['weight', 'x'] }), { items: ['over', 'cycle', 'v_glucose'], vitals: ['weight'] });
+  assert.deepEqual(cleanHomePanel({ items: ['over'], vitals: ['weight'], look: 'focus' }), { items: ['over'], vitals: ['weight'], look: 'focus' });
+  assert.deepEqual(cleanHomePanel({ items: ['over'], vitals: ['weight'], look: 'hack' }), { items: ['over'], vitals: ['weight'] });
   assert.equal(cleanHomePanel({ items: ['over'], vitals: [] }), null);
   assert.equal(cleanHomePanel('x'), null);
   const original = { update: User.findByIdAndUpdate, get: User.findById, profile: Profile.findOneAndUpdate };

@@ -7,6 +7,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle } from "react-native-svg";
 import BottomTab from "../components/BottomTab";
 import { GlowBackground, PALETTE, Sparkline } from "../components/IosKit";
+import VitalsPanel from "../components/VitalsPanel";
 import { CapsuleArtwork, RecordArtwork } from "../components/HomeArtwork";
 import { useAuth } from "../context/AuthContext";
 import { useAppTheme } from "../context/ThemeContext";
@@ -17,9 +18,12 @@ import { dailyCare, agendaDateLabel } from "../utils/dailyCare";
 import { careRoutes, localDate } from "../utils/careRecords";
 import { kindColors } from "../utils/kindColors";
 import { VITAL_TYPES, formatVital, vitalHistory, vitalType } from "../utils/vitalTypes";
-import { GROUPS, MAX_CARDS, PANEL_CARDS, addCard, moveCard, normalizePanel, panelRows, removeCard, replaceCard, toggleVital } from "../utils/homePanel";
+import { GROUPS, MAX_CARDS, PANEL_CARDS, PANEL_LOOKS, addCard, moveCard, normalizePanel, panelLook, panelRows, removeCard, replaceCard, toggleVital } from "../utils/homePanel";
+import { getStoredItem, setStoredItem } from "../utils/storage";
 import { dayAndMonth, daysUntil, greetingFor, inDays, initials, measuredAgo, shortName, sparkValues } from "../utils/homeOverview";
 
+// Last look seen on this device, so the card doesn't change color while the profile loads.
+const LOOK_STORAGE_KEY = "medscan.panelLook";
 const EMPTY = { status: "loading", records: [], doses: [], vitals: [], cycle: null };
 
 function Ring({ size, stroke, progress, color, track, children }) {
@@ -73,6 +77,10 @@ export default function HomeScreen({ navigation }) {
   const [panelError, setPanelError] = useState("");
   const [extra, setExtra] = useState({ lab: null, symptom: null });
   const panel = useMemo(() => normalizePanel(custom, user?.sex), [custom, user?.sex]);
+  const [seenLook, setSeenLook] = useState(null);
+  const look = custom ? panelLook(panel) : panelLook({ look: seenLook });
+  const rememberLook = value => { setSeenLook(value); setStoredItem(LOOK_STORAGE_KEY, value).catch(() => {}); };
+  useEffect(() => { getStoredItem(LOOK_STORAGE_KEY).then(value => setSeenLook(current => current || value)).catch(() => {}); }, []);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -93,7 +101,7 @@ export default function HomeScreen({ navigation }) {
       relativeCare
     ]).then(([care, history, cycle, profile, relatives]) => {
       if (!active) return;
-      if (profile?.data?.profile) setCustom(profile.data.profile.homePanel || null);
+      if (profile?.data?.profile) { const saved = profile.data.profile.homePanel || null; setCustom(saved); rememberLook(panelLook(saved)); }
       if (!Array.isArray(care.data?.records) || !Array.isArray(care.data?.doses)) throw new Error("Invalid agenda");
       const others = relatives.filter(item => Array.isArray(item?.data?.records) && Array.isArray(item?.data?.doses));
       setData({ status: "ready", records: [...care.data.records, ...others.flatMap(item => item.data.records.filter(record => record.kind === "medication"))], doses: [...care.data.doses, ...others.flatMap(item => item.data.doses)],
@@ -131,6 +139,7 @@ export default function HomeScreen({ navigation }) {
 
   const savePanel = next => {
     setCustom(next);
+    rememberLook(panelLook(next));
     if (!token) return;
     api.put("/profile", { homePanel: next }).then(() => setPanelError("")).catch(() => setPanelError("Não foi possível salvar o painel. Tente de novo."));
   };
@@ -206,25 +215,8 @@ export default function HomeScreen({ navigation }) {
     {heroContent()}
   </View>;
 
-  const overview = <LinearGradient colors={[pal.mintA, pal.mintB]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.overview, desktop && styles.fill]}>
-    <View style={styles.overviewTop}>
-      <Text style={[styles.cardTitle, { color: pal.mintInk }]}>Suas medições</Text>
-      {editing ? null : <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Vitals")} style={styles.chip}><Text style={[styles.chipText, { color: pal.mintInk }]}>Ver todas</Text><MaterialCommunityIcons name="chevron-right" size={15} color={pal.mintInk} /></TouchableOpacity>}
-    </View>
-    <View style={[styles.cols, desktop && { marginTop: "auto" }]}>
-      {vitalsShown.map(({ type, history }, index) => {
-        const latest = history[0];
-        const label = type.id === "heartRate" ? "Pulso" : type.short;
-        return <TouchableOpacity key={type.id} accessibilityRole="button" accessibilityLabel={latest ? `${label}: ${formatVital(latest.value, type)} ${type.unit}, ${measuredAgo(latest.time)}` : `${label}: sem registro. Registrar`}
-          onPress={() => navigation.navigate("Vitals", latest ? { type: type.id } : { record: type.id })} style={[styles.col, index > 0 && [styles.colLine, { borderColor: `${pal.mintInk}22` }]]}>
-          <Text style={[styles.colKey, { color: pal.mintInk }]}>{label}</Text>
-          <Text style={[styles.colValue, { color: latest ? pal.mintInk : colors.textMuted }]} numberOfLines={1} adjustsFontSizeToFit>{latest ? formatVital(latest.value, type) : "—"}</Text>
-          <View style={styles.colUnitRow}><Text style={[styles.colUnit, { color: latest ? pal.mintInk : colors.primary }]}>{latest ? type.unit : "Registrar"}</Text>{latest ? <MaterialCommunityIcons name={type.icon} size={14} color={tint.vital} /> : null}</View>
-          {latest ? <Sparkline values={sparkValues(history, type.fields[0].key)} color={tint.vital} /> : <View style={{ height: 34 }} />}
-        </TouchableOpacity>;
-      })}
-    </View>
-  </LinearGradient>;
+  const overview = <VitalsPanel look={look} title="Suas medições" action="Ver todas" onAction={editing ? null : () => navigation.navigate("Vitals")} items={vitalsShown} fill={desktop}
+    onOpen={(type, latest) => navigation.navigate("Vitals", latest ? { type: type.id } : { record: type.id })} />;
 
   const badge = (icon, color) => <View style={[styles.badge, { backgroundColor: `${color}22` }]}><MaterialCommunityIcons name={icon} size={16} color={color} /></View>;
   const appointmentDays = appointment ? daysUntil(appointment.date, today) : null;
@@ -353,6 +345,14 @@ export default function HomeScreen({ navigation }) {
       </TouchableOpacity>
     </View>
     {editing ? <Text style={styles.panelHint}>Toque num card para trocar. Use as setas para mudar a ordem e o menos para tirar.</Text> : null}
+    {editing && panel.items.includes("over") ? <View style={styles.looks} accessibilityRole="radiogroup" accessibilityLabel="Estilo do cartão Suas medições">
+      <Text style={styles.looksTitle}>Estilo de Suas medições</Text>
+      <View style={styles.looksRow}>{PANEL_LOOKS.map(option => { const on = option.id === look; return <TouchableOpacity key={option.id} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${option.label}: ${option.hint}`} onPress={() => { if (!on) savePanel({ ...panel, look: option.id }); }} style={[styles.look, on && { borderColor: colors.primary }]}>
+        <LinearGradient colors={option.id === "focus" ? ["#7BE3C4", "#35B995"] : ["#0E8C70", "#075746"]} style={styles.lookSwatch}>{on ? <MaterialCommunityIcons name="check" size={18} color={option.id === "focus" ? "#05261E" : "#FFFFFF"} /> : null}</LinearGradient>
+        <View style={{ flex: 1, minWidth: 0 }}><Text style={styles.lookLabel}>{option.label}</Text><Text style={styles.lookHint}>{option.hint}</Text></View>
+      </TouchableOpacity>; })}</View>
+      <Text style={styles.lookHint}>Vale também para o Prontuário.</Text>
+    </View> : null}
     {panelError ? <Text accessibilityRole="alert" style={styles.panelError}>{panelError}</Text> : null}
     {emptyPanel ? <TouchableOpacity accessibilityRole="button" onPress={() => signedIn ? setEditing(true) : needLogin()} style={[styles.card, { alignItems: "center", gap: 6 }]}>
       <MaterialCommunityIcons name="view-grid-plus-outline" size={28} color={colors.primary} /><Text style={styles.rowTitle}>Seu painel está vazio</Text><Text style={styles.rowSub}>Toque para escolher o que mostrar aqui.</Text>
@@ -376,7 +376,7 @@ export default function HomeScreen({ navigation }) {
         <View style={styles.sheetHead}>
           <View style={{ flex: 1 }}>
             <Text style={styles.sheetTitle}>{picker?.vitals ? "Suas medições" : picker?.swap ? `Trocar ${cardTitle(picker.swap)}` : "Adicionar card"}</Text>
-            <Text style={styles.rowSub}>{picker?.vitals ? "Escolha até 3 medidas para o cartão verde" : picker?.swap ? "Escolha o que entra no lugar" : "Escolha o que você quer ver na Início"}</Text>
+            <Text style={styles.rowSub}>{picker?.vitals ? "Escolha até 3 medidas. Elas aparecem também no Prontuário" : picker?.swap ? "Escolha o que entra no lugar" : "Escolha o que você quer ver na Início"}</Text>
           </View>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fechar" onPress={closePicker} style={styles.sheetClose}><MaterialCommunityIcons name="close" size={20} color={colors.textMuted} /></TouchableOpacity>
         </View>
@@ -518,6 +518,13 @@ const createStyles = colors => StyleSheet.create({
   panelHint: { fontFamily, fontSize: 13, lineHeight: 18, color: colors.textMuted, paddingHorizontal: 2 },
   panelError: { fontFamily, fontSize: 13, color: colors.danger, paddingHorizontal: 2 },
   restore: { fontFamily, fontSize: 13, color: colors.textMuted, textDecorationLine: "underline" },
+  looks: { gap: 8, maxWidth: 560 },
+  looksTitle: { fontFamily, fontSize: 14, fontWeight: "600", color: colors.text, paddingHorizontal: 2 },
+  looksRow: { flexDirection: "row", gap: 10 },
+  look: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10, padding: 10, borderRadius: 20, borderWidth: 2, borderColor: "transparent", backgroundColor: colors.surface },
+  lookSwatch: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  lookLabel: { fontFamily, fontSize: 14, fontWeight: "600", color: colors.text },
+  lookHint: { fontFamily, fontSize: 12.5, lineHeight: 17, color: colors.textMuted, paddingHorizontal: 2 },
   dWrap: { flexDirection: "row", flexWrap: "wrap", gap: 18 },
   dSmall: { flexGrow: 1, flexBasis: 220, maxWidth: 380, minHeight: 170 },
   dWide: { flexGrow: 2, flexBasis: 460 },
@@ -560,18 +567,7 @@ const createStyles = colors => StyleSheet.create({
   pillGlass: { flexDirection: "row", alignItems: "center", height: 42, paddingHorizontal: 16, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.13)" },
   pillGlassText: { fontFamily, fontSize: 14, fontWeight: "600", color: "#FFFFFF" },
 
-  overview: { borderRadius: 26, padding: 16, ...soft },
-  overviewTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   cardTitle: { fontFamily, fontSize: 15, fontWeight: "600", color: colors.text },
-  chip: { flexDirection: "row", alignItems: "center", gap: 2, paddingLeft: 11, paddingRight: 6, height: 30, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.55)" },
-  chipText: { fontFamily, fontSize: 12, fontWeight: "500" },
-  cols: { flexDirection: "row", marginTop: 14 },
-  col: { flex: 1, minWidth: 0, paddingHorizontal: 12 },
-  colLine: { borderLeftWidth: 1 },
-  colKey: { fontFamily, fontSize: 12, opacity: 0.72 },
-  colValue: { fontFamily, fontSize: 23, fontWeight: "600", letterSpacing: -0.6, marginTop: 8 },
-  colUnitRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 2 },
-  colUnit: { fontFamily, fontSize: 11.5, opacity: 0.7 },
 
   card: { backgroundColor: colors.surface, borderRadius: 26, padding: 16, ...soft },
   tile: { minHeight: 170 },

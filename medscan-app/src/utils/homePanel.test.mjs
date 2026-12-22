@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultPanel, normalizePanel, removeCard, addCard, replaceCard, moveCard, toggleVital, panelRows } from "./homePanel.js";
+import { defaultPanel, normalizePanel, removeCard, addCard, replaceCard, moveCard, toggleVital, panelRows, panelLook } from "./homePanel.js";
 
 test("Ciclo is only in the default panel when the signup says female", () => {
   assert.deepEqual(defaultPanel("female").items, ["over", "appointment", "cycle"]);
@@ -28,6 +28,13 @@ test("the green card keeps one to three measurements", () => {
   assert.deepEqual(panel.vitals, ["heartRate", "weight", "glucose"]);
   panel = toggleVital(toggleVital(toggleVital(panel, "glucose"), "weight"), "heartRate");
   assert.deepEqual(panel.vitals, ["heartRate"]);
+});
+test("the look of the measurements card survives edits and falls back when unknown", () => {
+  assert.equal(panelLook(defaultPanel("male")), "strong");
+  const panel = normalizePanel({ items: ["over", "lab"], vitals: ["weight"], look: "focus" }, "male");
+  assert.equal(panelLook(panel), "focus");
+  assert.equal(panelLook(toggleVital(removeCard(panel, "lab"), "glucose")), "focus");
+  assert.equal(panelLook(normalizePanel({ items: ["over"], vitals: ["weight"], look: "pink" }, "male")), "strong");
 });
 test("rows: wide alone, small in pairs, lone last fills the row unless editing", () => {
   assert.deepEqual(panelRows(["over", "appointment", "cycle", "vaccine"]).map(r => [r.ids.length, r.solo]), [[1, true], [2, false], [1, true]]);
