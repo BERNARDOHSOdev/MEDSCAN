@@ -7,7 +7,8 @@ import { useFocusEffect } from "@react-navigation/native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import BottomTab from "../components/BottomTab";
-import { CircleButton, HeroBackground, PALETTE, PageHeader, RoundIcon, SectionTitle, Sparkline, heroShadow, softShadow, switchColors } from "../components/IosKit";
+import { CircleButton, HeroBackground, PALETTE, PageHeader, RoundIcon, SectionTitle, heroShadow, softShadow, switchColors } from "../components/IosKit";
+import VitalsPanel from "../components/VitalsPanel";
 import Button from "../components/Button";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -16,7 +17,7 @@ import { fontFamily } from "../constants/theme";
 import { careRoutes } from "../utils/careRecords";
 import { useDesktop, desktopPage } from "../utils/responsive";
 import { vitalHistory, vitalType } from "../utils/vitalTypes";
-import { sparkValues } from "../utils/homeOverview";
+import { normalizePanel, panelLook } from "../utils/homePanel";
 import { getMonitoredPeople, MONITORED_PERSON_STORAGE_KEY } from "../utils/monitoredPeople";
 import { setStoredItem } from "../utils/storage";
 import { kindColors } from "../utils/kindColors";
@@ -29,7 +30,6 @@ const PRIVATE_KINDS = ["report", "lab", "symptom"];
 const FILTERS = ["all", "report", "lab", "symptom", "vital", "medication", "vaccine", "appointment", "allergy", "cycle"];
 const PAGE = 30;
 // Short names so three measurements fit side by side on a phone.
-const SUMMARY_LABELS = { bloodPressure: "Pressão", heartRate: "Pulso", spo2: "SpO₂", temperature: "Temperatura", weight: "Peso", waist: "Abdômen", glucose: "Glicemia" };
 
 function kindStyle(colors, isDark) {
   const palette = kindColors(colors, isDark);
@@ -57,6 +57,8 @@ export default function HistoryScreen({ navigation, route }) {
   const [people, setPeople] = useState(() => getMonitoredPeople(user));
   const [personId, setPersonId] = useState(route.params?.personId || "self");
   const [data, setData] = useState(null);
+  const [homePanel, setHomePanel] = useState(null);
+  const panel = useMemo(() => normalizePanel(homePanel, user?.sex), [homePanel, user?.sex]);
   const [errors, setErrors] = useState([]);
   const [preferences, setPreferences] = useState({ hideHealthPreviews: true });
   const [savingPreference, setSavingPreference] = useState(false);
@@ -89,6 +91,7 @@ export default function HistoryScreen({ navigation, route }) {
       if (profile.status === "fulfilled") {
         const loaded = getMonitoredPeople(profile.value.data.user || user, profile.value.data.profile?.relatives || []);
         setPeople(loaded);
+        setHomePanel(profile.value.data.profile?.homePanel || null);
         setPreferences(profile.value.data.profile?.settings?.appPreferences || {});
         if (!loaded.some(item => item.id === personId)) { setPersonId("self"); return; }
       }
@@ -167,18 +170,11 @@ export default function HistoryScreen({ navigation, route }) {
     </View>
   </View>;
 
-  const vitalsCard = summary.vitals.length ? <View style={[styles.mint, softShadow]}>
-    <LinearGradient colors={[pal.mintA, pal.mintB]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={StyleSheet.absoluteFill} />
-    <View style={styles.mintTop}><Text style={[styles.mintTitle, { color: pal.mintInk }]}>Últimas medições</Text>
-      <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Care", { section: "chart", personId, revision: Date.now() })} style={styles.chip}><Text style={[styles.chipText, { color: pal.mintInk }]}>Ver gráfico</Text><MaterialCommunityIcons name="chevron-right" size={16} color={pal.mintInk} /></TouchableOpacity>
-    </View>
-    <View style={styles.cols}>{summary.vitals.slice(0, 3).map((item, index) => { const type = vitalType(item.id); const history = type ? vitalHistory(data?.vitals || [], type) : []; return <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${item.short}: ${item.value} ${item.unit}`} key={item.id} onPress={() => navigation.navigate("Vitals", { personId, type: item.id })} style={[styles.col, index > 0 && [styles.colLine, { borderColor: `${pal.mintInk}24` }]]}>
-      <Text style={[styles.colKey, { color: pal.mintInk }]} numberOfLines={1}>{SUMMARY_LABELS[item.id] || item.short}</Text>
-      <Text style={[styles.colValue, { color: pal.mintInk }]} numberOfLines={1} adjustsFontSizeToFit>{item.value}</Text>
-      <Text style={[styles.colDelta, { color: pal.mintInk }]} numberOfLines={1}>{item.change ? `${item.change > 0 ? "↑" : "↓"} ${String(Math.abs(item.change)).replace(".", ",")} ${item.unit}` : item.change === 0 ? `igual · ${item.unit}` : item.unit}</Text>
-      {type ? <Sparkline values={sparkValues(history, type.fields[0].key)} color={isDark ? type.darkColor : type.color} height={24} marginTop={6} /> : null}
-    </TouchableOpacity>; })}</View>
-  </View> : null;
+  // Same look as Início. For the person's own record, the same measurements too.
+  const vitalIds = personId === "self" ? panel.vitals : summary.vitals.map(item => item.id);
+  const vitalsCard = summary.vitals.length ? <VitalsPanel key={personId} look={panelLook(panel)} title="Últimas medições" action="Ver gráfico" onAction={() => navigation.navigate("Care", { section: "chart", personId, revision: Date.now() })}
+    items={vitalIds.map(id => { const type = vitalType(id); return { type, history: vitalHistory(data?.vitals || [], type) }; })}
+    onOpen={(type, latest) => navigation.navigate("Vitals", { personId, ...(latest ? { type: type.id } : { record: type.id }) })} /> : null;
 
   const next = summary.nextAppointment;
   const apptCard = next ? <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Appointments", { section: "appointment", personId, openRecordId: next.id, revision: Date.now() })} style={[styles.card, styles.appt]}>
@@ -326,17 +322,6 @@ const createStyles = colors => StyleSheet.create({
   pillGlassText: { fontFamily, fontSize: 14, fontWeight: "600", color: "#FFFFFF" },
   glassCircle: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.13)" },
 
-  mint: { borderRadius: 26, padding: 16, overflow: "hidden" },
-  mintTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  mintTitle: { fontFamily, fontSize: 15, fontWeight: "600" },
-  chip: { flexDirection: "row", alignItems: "center", gap: 2, paddingLeft: 11, paddingRight: 6, height: 30, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.55)" },
-  chipText: { fontFamily, fontSize: 12, fontWeight: "500" },
-  cols: { flexDirection: "row", marginTop: 14 },
-  col: { flex: 1, minWidth: 0, paddingHorizontal: 12 },
-  colLine: { borderLeftWidth: 1 },
-  colKey: { fontFamily, fontSize: 12, opacity: 0.72 },
-  colValue: { fontFamily, fontSize: 23, fontWeight: "600", letterSpacing: -0.6, marginTop: 6 },
-  colDelta: { fontFamily, fontSize: 11.5, opacity: 0.72, marginTop: 2 },
 
   card: { backgroundColor: colors.surface, borderRadius: 26, padding: 16, ...softShadow },
   appt: { flexDirection: "row", alignItems: "center", gap: 14 },
