@@ -83,6 +83,7 @@ test("preventive exams accept only known exams, past dates and a later repeat da
   const today = "2026-12-23";
   assert.deepEqual(logs.validatePreventive({ exam: "hpv", date: "2026-10-08", followsRule: true, result: "x" }, today), { exam: "hpv", date: "2026-10-08", nextDate: "", followsRule: true });
   assert.equal(logs.validatePreventive({ exam: "fit", date: "2026-10-08" }, today).followsRule, false);
+  assert.equal(logs.validatePreventive({ exam: "prostate", date: "2026-10-08" }, today).exam, "prostate");
   assert.throws(() => logs.validatePreventive({ exam: "psa", date: "2026-10-08" }, today), /inválido/);
   assert.throws(() => logs.validatePreventive({ exam: "fit", date: "2027-03-01" }, today), /futuro/);
   assert.throws(() => logs.validatePreventive({ exam: "fit", date: "2026-10-08", nextDate: "2026-10-08" }, today), /depois/);

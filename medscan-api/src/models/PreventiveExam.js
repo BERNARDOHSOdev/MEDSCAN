@@ -5,7 +5,7 @@ const mongoose = require("mongoose");
 const schema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
   monitoredPersonId: { type: String, required: true, default: "self" },
-  exam: { type: String, enum: ["mammography", "fit", "hpv", "cholesterol", "glucose"], required: true },
+  exam: { type: String, enum: ["mammography", "fit", "hpv", "cholesterol", "glucose", "prostate"], required: true },
   date: { type: String, required: true },
   nextDate: { type: String, default: "" },
   followsRule: { type: Boolean, default: false }

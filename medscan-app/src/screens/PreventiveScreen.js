@@ -166,7 +166,8 @@ export default function PreventiveScreen({ navigation, route }) {
       {fine.length ? <><SectionTitle title="Em dia" colors={colors} />{list(fine)}</> : null}
 
       {overview && !overview.missing.length ? <View style={styles.fine}>
-        {person.sex !== "female" && overview.age >= 50 ? <Text style={styles.fineText}>Próstata: o Ministério da Saúde não recomenda exame de rotina para todos os homens sem sintomas. Converse com o seu médico sobre o seu caso.</Text> : null}
+        {person.sex === "na" ? <Text style={styles.fineText}>Mamografia, colo do útero e próstata só aparecem quando o sexo biológico está informado no perfil.</Text> : null}
+        {person.sex === "male" && overview.age >= 45 && overview.age < 50 ? <Text style={styles.fineText}>Próstata: homens negros ou com casos na família podem conversar com o médico já a partir dos 45 anos. Para os outros, a conversa começa aos 50.</Text> : null}
         <Text style={styles.fineText}>É um lembrete e não substitui o seu médico. Com sintomas, gravidez ou casos de câncer na família, os exames e os prazos podem ser outros.</Text>
       </View> : null}
     </ScrollView>

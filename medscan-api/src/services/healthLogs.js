@@ -3,7 +3,7 @@ const { validDate } = require("./careValidation");
 const DAY = 86400000;
 const CYCLE_FLOWS = ["spotting", "light", "medium", "heavy"];
 const CYCLE_SYMPTOMS = ["cramps", "headache", "mood", "bloating", "breast_tenderness", "acne", "fatigue", "nausea", "back_pain"];
-const PREVENTIVE_EXAMS = ["mammography", "fit", "hpv", "cholesterol", "glucose"];
+const PREVENTIVE_EXAMS = ["mammography", "fit", "hpv", "cholesterol", "glucose", "prostate"];
 const FEELINGS = ["better", "same", "worse"];
 
 const dayNumber = date => Math.round(Date.parse(`${date}T00:00:00Z`) / DAY);

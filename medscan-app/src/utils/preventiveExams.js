@@ -24,6 +24,14 @@ export const PREVENTIVE_EXAMS = [
     match: /\bhpv\b|papanicolau|preventivo|citopatolog|colpocitolog/
   },
   {
+    // The Ministry advises against routine screening and the medical societies
+    // advise it from 50, so it is a talk with the doctor, never "Falta fazer".
+    id: "prostate", name: "Próstata (PSA)", ask: "uma consulta para falar do exame de próstata", icon: "human-male", sex: "male", min: 50, max: 75, optional: true,
+    rule: "Sociedades médicas brasileiras: a partir dos 50 anos, ou dos 45 para homens negros ou com casos na família. O Ministério da Saúde não recomenda como rotina para todos sem sintomas. Decida com o seu médico.",
+    url: "https://iclnoticias.com.br/primeira-diretriz-conjunta-cancer-prostata/",
+    match: /\bpsa\b|prostat/
+  },
+  {
     id: "fit", name: "Teste de intestino (FIT)", ask: "o teste de intestino, o FIT", icon: "flask-outline", min: 50, max: 75,
     rule: "INCA: teste FIT dos 50 aos 75 anos, para quem não tem sintomas. O prazo para repetir é combinado com o seu médico.",
     url: "https://www.gov.br/inca/pt-br/assuntos/noticias/2026/sus-adota-novo-exame-para-detectar-cancer-de-intestino-antes-dos-sintomas",
@@ -76,11 +84,12 @@ export function preventiveOverview({ person = {}, records = [], sources = [], to
   const items = PREVENTIVE_EXAMS.flatMap(exam => {
     const history = records.filter(record => record.exam === exam.id).sort((a, b) => b.date.localeCompare(a.date));
     const last = history[0] || null;
-    const fits = (!exam.sex || person.sex === exam.sex || person.sex === "na") && age >= exam.min && age <= (exam.max ?? 200);
+    if (exam.sex && person.sex !== exam.sex) return [];
+    const fits = age >= exam.min && age <= (exam.max ?? 200);
     // Outside the usual age, only what a doctor asked to repeat stays on the list.
     if (!fits && !last?.nextDate) return [];
     const due = dueDate(exam, last);
-    const undone = exam.optional || (exam.sex && person.sex === "na") ? "ask" : "todo";
+    const undone = exam.optional ? "ask" : "todo";
     const status = !last ? undone : !due ? "ask" : due < today ? "late" : "ok";
     return [{ exam, last, history, due, status, found: foundElsewhere(exam, sources, last) }];
   }).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));

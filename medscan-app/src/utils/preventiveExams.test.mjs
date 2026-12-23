@@ -14,9 +14,16 @@ test("asks for birth date and sex before listing anything", () => {
 test("the list follows age and sex", () => {
   const ids = person => preventiveOverview({ person, today }).items.map(item => item.exam.id).sort();
   assert.deepEqual(ids(woman), ["cholesterol", "fit", "glucose", "hpv", "mammography"]);
-  assert.deepEqual(ids({ age: 58, sex: "male" }), ["cholesterol", "fit", "glucose"]);
+  assert.deepEqual(ids({ age: 58, sex: "male" }), ["cholesterol", "fit", "glucose", "prostate"]);
+  assert.deepEqual(ids({ age: 48, sex: "male" }), ["cholesterol", "glucose"]);
+  assert.deepEqual(ids({ age: 58, sex: "na" }), ["cholesterol", "fit", "glucose"]);
   assert.deepEqual(ids({ age: 30, sex: "female" }), ["hpv"]);
   assert.deepEqual(ids({ age: 12, sex: "male" }), []);
+});
+
+test("mammography and HPV are only for female profiles, even with an old record", () => {
+  const records = [{ exam: "mammography", date: "2026-01-10", nextDate: "2027-01-10" }];
+  assert.equal(status(preventiveOverview({ person: { age: 58, sex: "male" }, records, today }), "mammography"), undefined);
 });
 
 test("the public interval only counts after a normal result", () => {
@@ -34,7 +41,10 @@ test("exams without a public interval depend on the doctor's date", () => {
   assert.equal(of("2026-12-01"), "late");
 });
 
-test("cholesterol is never shown as missing", () => assert.equal(status(preventiveOverview({ person: woman, today }), "cholesterol"), "ask"));
+test("cholesterol and prostate are never shown as missing", () => {
+  assert.equal(status(preventiveOverview({ person: woman, today }), "cholesterol"), "ask");
+  assert.equal(status(preventiveOverview({ person: { age: 58, sex: "male" }, today }), "prostate"), "ask");
+});
 
 test("the newest record decides, and other files are only offered", () => {
   const overview = preventiveOverview({ person: woman, today, records: [{ exam: "mammography", date: "2020-01-01", followsRule: true }, { exam: "mammography", date: "2026-02-01", followsRule: true }], sources: [{ name: "Glicose em jejum", date: "2026-11-26" }, { name: "Mamografia bilateral", date: "2025-01-01" }] });
