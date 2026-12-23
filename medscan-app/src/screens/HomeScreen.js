@@ -8,6 +8,8 @@ import Svg, { Circle } from "react-native-svg";
 import BottomTab from "../components/BottomTab";
 import { GlowBackground, PALETTE, Sparkline } from "../components/IosKit";
 import VitalsPanel from "../components/VitalsPanel";
+import { PreventiveCard } from "../components/PreventiveParts";
+import SimpleRow from "../components/SimpleRow";
 import { BmiCard } from "../components/BmiParts";
 import { CapsuleArtwork, RecordArtwork } from "../components/HomeArtwork";
 import { useAuth } from "../context/AuthContext";
@@ -17,6 +19,7 @@ import { useDesktop, desktopPage, desktopContent } from "../utils/responsive";
 import api from "../api/client";
 import { dailyCare, agendaDateLabel } from "../utils/dailyCare";
 import { careRoutes, localDate } from "../utils/careRecords";
+import { monthYear, preventiveOverview } from "../utils/preventiveExams";
 import { kindColors } from "../utils/kindColors";
 import { VITAL_TYPES, formatVital, vitalHistory, vitalType } from "../utils/vitalTypes";
 import { GROUPS, MAX_CARDS, PANEL_CARDS, PANEL_LOOKS, addCard, moveCard, normalizePanel, panelLook, panelRows, removeCard, replaceCard, toggleVital } from "../utils/homePanel";
@@ -61,7 +64,7 @@ function Jiggle({ on, seed, style, children }) {
 
 // Card background like the prototype: a soft radial light over a diagonal gradient.
 export default function HomeScreen({ navigation }) {
-  const { colors, styles, isDark } = useAppTheme(createStyles);
+  const { colors, styles, isDark, simple } = useAppTheme(createStyles);
   const desktop = useDesktop();
   const focused = useIsFocused();
   const { user, token } = useAuth();
@@ -139,6 +142,16 @@ export default function HomeScreen({ navigation }) {
     return () => { active = false; };
   }, [token, user, wantLab, wantSymptom, revision]));
 
+  // Only the short Início ("Visual simples") shows the preventive exams.
+  const [preventiveRecords, setPreventiveRecords] = useState(null);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    if (!simple || !token || !user) return () => { active = false; };
+    api.get("/health/preventive?personId=self").then(response => { if (active) setPreventiveRecords(response.data?.records || []); }).catch(() => {});
+    return () => { active = false; };
+  }, [simple, token, user, revision]));
+  const preventive = useMemo(() => preventiveRecords && data.body ? preventiveOverview({ person: data.body, records: preventiveRecords, today }) : null, [preventiveRecords, data.body, today]);
+
   const savePanel = next => {
     setCustom(next);
     rememberLook(panelLook(next));
@@ -171,7 +184,7 @@ export default function HomeScreen({ navigation }) {
   </View>;
   const ask = <TouchableOpacity accessibilityRole="button" accessibilityLabel="Conversar com a IA sobre como você está se sentindo" onPress={() => navigation.navigate("Analyze", { type: "symptoms" })} activeOpacity={0.85} style={[styles.ask, desktop && { flex: 1, marginTop: 0 }]}>
     <MaterialCommunityIcons name="creation" size={19} color={colors.primaryMedium} />
-    <Text style={styles.askText} numberOfLines={1}>Como você está se sentindo hoje?</Text>
+    <Text style={styles.askText} numberOfLines={1}>{simple ? "Como você está hoje?" : "Como você está se sentindo hoje?"}</Text>
     <LinearGradient colors={[pal.deepB, pal.deepA]} style={styles.askGo}><MaterialCommunityIcons name="arrow-right" size={18} color="#FFFFFF" /></LinearGradient>
   </TouchableOpacity>;
 
@@ -460,10 +473,26 @@ export default function HomeScreen({ navigation }) {
     <LinearGradient colors={[pal.deepB, pal.deepA]} style={styles.circleSmall}><MaterialCommunityIcons name="arrow-right" size={18} color="#FFFFFF" /></LinearGradient>
   </TouchableOpacity>;
 
+  // "Visual simples": only what asks for attention today.
+  const lateExams = preventive?.items.filter(item => item.status === "late") || [];
+  const pendingCount = lateExams.length + (medication && medication.date === today ? 1 : 0) + (routine.pendingEarlier && !medication ? 1 : 0);
+  const simplePage = <>
+    <View style={styles.topBar}>{avatar}{bell}</View>
+    {greeting}
+    {ask}
+    <View style={styles.simpleHead}><Text accessibilityRole="header" style={styles.panelTitle}>{pendingCount ? "Precisa de você" : "Seu dia"}</Text>{pendingCount ? <Text style={styles.simpleCount}>{pendingCount} {pendingCount === 1 ? "pendência" : "pendências"}</Text> : null}</View>
+    {hero}
+    {signedIn ? <>
+      {lateExams.slice(0, 2).map(item => <SimpleRow key={item.exam.id} icon={item.exam.icon} color={colors.danger} title={item.exam.name} text={`Venceu em ${monthYear(item.due)}`} urgent onPress={() => navigation.navigate("Preventive", { personId: "self" })} />)}
+      {ready ? <SimpleRow icon="calendar-clock" color={tint.appointment} title={appointment ? appointment.name : "Consultas"} text={appointment ? `${dayAndMonth(appointment.date).day} ${dayAndMonth(appointment.date).month}, ${appointment.time} · ${inDays(appointmentDays)}` : "Nenhuma marcada. Toque para agendar"} onPress={() => appointment ? openCare("appointment", { agendaDate: appointment.date }) : addCare("appointment")} /> : null}
+      <PreventiveCard overview={preventive} onPress={() => navigation.navigate("Preventive", { personId: "self" })} />
+    </> : null}
+  </>;
+
   return (
     <SafeAreaView style={[styles.safe, desktop && desktopPage]} edges={["top", "left", "right"]}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, desktop && desktopContent, desktop && styles.desktopWidth]}>
-        {desktop ? <>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, desktop && desktopContent, desktop && styles.desktopWidth, desktop && simple && { maxWidth: 720 }]}>
+        {simple ? simplePage : desktop ? <>
           <View style={styles.desktopHead}>
             <View style={{ flex: 1 }}>{greeting}</View>
             <View style={styles.desktopAsk}>{ask}{bell}</View>
@@ -517,6 +546,8 @@ const createStyles = colors => StyleSheet.create({
   row: { flexDirection: "row", gap: 18, alignItems: "stretch" },
   pair: { flexDirection: "row", gap: 12, alignItems: "stretch" },
   panelHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8, paddingHorizontal: 2 },
+  simpleHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginTop: 8, paddingHorizontal: 4 },
+  simpleCount: { fontFamily, fontSize: 13, fontWeight: "500", color: colors.textMuted },
   panelTitle: { fontFamily, fontSize: 19, fontWeight: "600", letterSpacing: -0.3, color: colors.text },
   editBtn: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 36, paddingHorizontal: 15, borderRadius: 999, backgroundColor: colors.surface, ...soft },
   editText: { fontFamily, fontSize: 14, fontWeight: "600", color: colors.primary },

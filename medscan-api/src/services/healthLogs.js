@@ -3,6 +3,7 @@ const { validDate } = require("./careValidation");
 const DAY = 86400000;
 const CYCLE_FLOWS = ["spotting", "light", "medium", "heavy"];
 const CYCLE_SYMPTOMS = ["cramps", "headache", "mood", "bloating", "breast_tenderness", "acne", "fatigue", "nausea", "back_pain"];
+const PREVENTIVE_EXAMS = ["mammography", "fit", "hpv", "cholesterol", "glucose"];
 const FEELINGS = ["better", "same", "worse"];
 
 const dayNumber = date => Math.round(Date.parse(`${date}T00:00:00Z`) / DAY);
@@ -74,6 +75,15 @@ function validateSymptom(body, now = Date.now()) {
   return { symptom, key: nameKey(symptom), intensity, feeling, recordedAt, notes: text(body, "notes", 1000, { label: "as observações" }) };
 }
 
+function validatePreventive(body, today) {
+  if (!PREVENTIVE_EXAMS.includes(body.exam)) throw new Error("Exame preventivo inválido.");
+  const date = pastDate(body.date, "a data do exame", today);
+  const nextDate = body.nextDate || "";
+  if (nextDate && !validDate(nextDate)) throw new Error("Informe uma data válida para repetir o exame.");
+  if (nextDate && nextDate <= date) throw new Error("A data para repetir precisa ser depois do exame.");
+  return { exam: body.exam, date, nextDate, followsRule: body.followsRule === true };
+}
+
 // Calendar estimates only. Cycles longer than 90 days or shorter than 10 are
 // treated as gaps in the log, not as real cycles.
 function cycleSummary(entries, today = todayIso()) {
@@ -140,4 +150,4 @@ function symptomTrends(logs) {
   }).sort((a, b) => new Date(b.latest.recordedAt) - new Date(a.latest.recordedAt));
 }
 
-module.exports = { CYCLE_FLOWS, CYCLE_SYMPTOMS, FEELINGS, nameKey, validateCycle, validateLab, validateSymptom, cycleSummary, labGroups, symptomTrends, todayIso };
+module.exports = { CYCLE_FLOWS, CYCLE_SYMPTOMS, FEELINGS, PREVENTIVE_EXAMS, nameKey, validateCycle, validateLab, validateSymptom, validatePreventive, cycleSummary, labGroups, symptomTrends, todayIso };

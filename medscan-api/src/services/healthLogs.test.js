@@ -78,3 +78,12 @@ test("symptom validation limits intensity to whole numbers from 0 to 10", () => 
   assert.throws(() => logs.validateSymptom({ symptom: "Tosse", intensity: 2, recordedAt: new Date(Date.now() + 3600000).toISOString() }), /futuro/);
   assert.equal(logs.validateSymptom({ symptom: " Tosse ", intensity: "0" }).intensity, 0);
 });
+
+test("preventive exams accept only known exams, past dates and a later repeat date", () => {
+  const today = "2026-12-23";
+  assert.deepEqual(logs.validatePreventive({ exam: "hpv", date: "2026-10-08", followsRule: true, result: "x" }, today), { exam: "hpv", date: "2026-10-08", nextDate: "", followsRule: true });
+  assert.equal(logs.validatePreventive({ exam: "fit", date: "2026-10-08" }, today).followsRule, false);
+  assert.throws(() => logs.validatePreventive({ exam: "psa", date: "2026-10-08" }, today), /inválido/);
+  assert.throws(() => logs.validatePreventive({ exam: "fit", date: "2027-03-01" }, today), /futuro/);
+  assert.throws(() => logs.validatePreventive({ exam: "fit", date: "2026-10-08", nextDate: "2026-10-08" }, today), /depois/);
+});

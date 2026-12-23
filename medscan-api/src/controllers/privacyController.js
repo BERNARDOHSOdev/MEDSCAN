@@ -10,6 +10,7 @@ const ExamFile = require("../models/ExamFile");
 const LabResult = require("../models/LabResult");
 const MedicationDose = require("../models/MedicationDose");
 const Monitoring = require("../models/Monitoring");
+const PreventiveExam = require("../models/PreventiveExam");
 const Profile = require("../models/Profile");
 const ShareLink = require("../models/ShareLink");
 const SymptomLog = require("../models/SymptomLog");
@@ -29,12 +30,13 @@ const CATEGORIES = {
   doses: { label: "Tomadas de medicamentos", model: MedicationDose },
   labs: { label: "Resultados de exames", model: LabResult },
   examFiles: { label: "Arquivos de exames (PDFs e fotos)", model: ExamFile },
+  preventive: { label: "Exames preventivos", model: PreventiveExam },
   symptoms: { label: "Diário de sintomas", model: SymptomLog },
   cycle: { label: "Ciclo menstrual", model: CycleEntry },
   shares: { label: "Links compartilhados com médicos", model: ShareLink },
   devices: { label: "Aparelhos cadastrados", model: Device }
 };
-const DELETABLE = ["analyses", "vitals", "labs", "examFiles", "symptoms", "cycle", "shares"];
+const DELETABLE = ["analyses", "vitals", "labs", "examFiles", "preventive", "symptoms", "cycle", "shares"];
 
 async function removeUploads(userId, extra = {}) {
   const files = await Analysis.find({ userId, ...extra, privateUploadOwner: userId, imageUrl: { $regex: "^/uploads/" } }).select("imageUrl").lean();

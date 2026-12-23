@@ -2,17 +2,19 @@ const mongoose = require("mongoose");
 const CycleEntry = require("../models/CycleEntry");
 const ExamFile = require("../models/ExamFile");
 const LabResult = require("../models/LabResult");
+const PreventiveExam = require("../models/PreventiveExam");
 const SymptomLog = require("../models/SymptomLog");
 const { personExists } = require("../services/people");
 const logs = require("../services/healthLogs");
 
-// The three diaries share the same rules: every query is scoped to the
+// The diaries share the same rules: every query is scoped to the
 // authenticated account and to a person that belongs to it, and an update can
 // never move a record to another account, person or diary.
 const KINDS = {
   cycle: { model: CycleEntry, sort: { startDate: -1, _id: -1 }, limit: 240, validate: (body, today) => logs.validateCycle(body, today), summarize: (records, today) => logs.cycleSummary(records, today) },
   labs: { model: LabResult, sort: { date: -1, _id: -1 }, limit: 1000, validate: (body, today) => logs.validateLab(body, today), summarize: records => ({ groups: logs.labGroups(records) }) },
-  symptoms: { model: SymptomLog, sort: { recordedAt: -1, _id: -1 }, limit: 1000, validate: body => logs.validateSymptom(body), summarize: records => ({ trends: logs.symptomTrends(records) }) }
+  symptoms: { model: SymptomLog, sort: { recordedAt: -1, _id: -1 }, limit: 1000, validate: body => logs.validateSymptom(body), summarize: records => ({ trends: logs.symptomTrends(records) }) },
+  preventive: { model: PreventiveExam, sort: { date: -1, _id: -1 }, limit: 500, validate: (body, today) => logs.validatePreventive(body, today), summarize: () => ({}) }
 };
 
 // The client sends its own calendar day so "today" matches the user's time

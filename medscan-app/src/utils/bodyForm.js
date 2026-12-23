@@ -24,7 +24,7 @@ export function bodyPayload(form, person, only, today, now = new Date()) {
     if (birthDate !== person.birthDate) payload.birthDate = birthDate;
   }
   if (asks("sex")) {
-    if (only && !["female", "male"].includes(form.sex)) return { error: "As curvas de crescimento são separadas por sexo biológico. Escolha uma opção." };
+    if (only && !["female", "male"].includes(form.sex)) return { error: "Escolha o sexo biológico para continuar." };
     if (form.sex !== (person.sex || "")) payload.sex = form.sex;
   }
   if (asks("height") && (only || form.height.trim())) {

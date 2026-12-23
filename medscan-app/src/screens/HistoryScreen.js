@@ -9,12 +9,16 @@ import { LinearGradient } from "expo-linear-gradient";
 import BottomTab from "../components/BottomTab";
 import { CircleButton, HeroBackground, PALETTE, PageHeader, RoundIcon, SectionTitle, heroShadow, softShadow, switchColors } from "../components/IosKit";
 import VitalsPanel from "../components/VitalsPanel";
+import { PreventiveCard } from "../components/PreventiveParts";
+import SimpleRow from "../components/SimpleRow";
 import Button from "../components/Button";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useAppTheme } from "../context/ThemeContext";
 import { fontFamily } from "../constants/theme";
 import { careRoutes } from "../utils/careRecords";
+import { isoDay } from "../utils/healthDates";
+import { preventiveOverview } from "../utils/preventiveExams";
 import { useDesktop, desktopPage } from "../utils/responsive";
 import { vitalHistory, vitalType } from "../utils/vitalTypes";
 import { normalizePanel, panelLook } from "../utils/homePanel";
@@ -47,7 +51,10 @@ const daysLabel = days => days === 0 ? "hoje" : days === 1 ? "amanhã" : `em ${d
 const weekday = day => WEEKDAYS[new Date(`${day}T12:00:00`).getDay()];
 
 export default function HistoryScreen({ navigation, route }) {
-  const { colors, styles, isDark } = useAppTheme(createStyles);
+  const { colors, styles, isDark, simple } = useAppTheme(createStyles);
+  // "Visual simples" opens a short page; the complete record is one tap away.
+  const [complete, setComplete] = useState(false);
+  const short = simple && !complete;
   const desktop = useDesktop();
   const { width } = useWindowDimensions();
   const wide = desktop && width >= 1360;
@@ -85,8 +92,8 @@ export default function HistoryScreen({ navigation, route }) {
     const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
     Promise.allSettled([
       api.get("/profile"), api.get(`/history?personId=${person}`), api.get(`/care?personId=${person}`), api.get(`/monitoring/history?personId=${person}`),
-      api.get(`/health/labs?personId=${person}`), api.get(`/health/symptoms?personId=${person}`), api.get(`/health/cycle?personId=${person}&today=${day}`), api.get("/shares")
-    ]).then(([profile, analyses, care, monitoring, labs, symptoms, cycle, shares]) => {
+      api.get(`/health/labs?personId=${person}`), api.get(`/health/symptoms?personId=${person}`), api.get(`/health/cycle?personId=${person}&today=${day}`), api.get("/shares"), api.get(`/health/preventive?personId=${person}`)
+    ]).then(([profile, analyses, care, monitoring, labs, symptoms, cycle, shares, preventive]) => {
       if (!active) return;
       if (profile.status === "fulfilled") {
         const loaded = getMonitoredPeople(profile.value.data.user || user, profile.value.data.profile?.relatives || []);
@@ -102,6 +109,8 @@ export default function HistoryScreen({ navigation, route }) {
         labs: settled(labs, body => body.records || []), labGroups: settled(labs, body => body.summary?.groups || []),
         symptoms: settled(symptoms, body => body.records || []), symptomTrends: settled(symptoms, body => body.summary?.trends || []),
         cycle: settled(cycle, body => body.records || []),
+        preventive: settled(preventive, body => body.records || []),
+        person: settled(profile, body => personId === "self" ? body.user : (body.profile?.relatives || []).find(item => item.id === personId)),
         activeShares: settled(shares, body => (Array.isArray(body) ? body : []).filter(link => link.active && (link.monitoredPersonId || "self") === personId).length)
       };
       const missing = [["analyses", "relatos"], ["care", "remédios, alergias, vacinas e consultas"], ["vitals", "medições"], ["labs", "exames"], ["symptoms", "sintomas"], ["cycle", "ciclo"]].filter(([key]) => next[key] === null).map(([, label]) => label);
@@ -117,6 +126,7 @@ export default function HistoryScreen({ navigation, route }) {
     analyses: data?.analyses || [], labs: data?.labs || [], labGroups: data?.labGroups || [], symptoms: data?.symptoms || [], symptomTrends: data?.symptomTrends || [],
     care: data?.care || [], vitals: data?.vitals || [], cycle: data?.cycle || [], personId
   }), [data, personId]);
+  const preventive = useMemo(() => data?.preventive && data.person ? preventiveOverview({ person: data.person, records: data.preventive, today: isoDay() }) : null, [data]);
   const hide = preferences.hideHealthPreviews === true;
   // With previews hidden, the search only sees the type, so it can't reveal a hidden subject.
   const searchable = useMemo(() => hide ? timeline.map(item => PRIVATE_KINDS.includes(item.kind) ? { ...item, title: item.hiddenTitle } : item) : timeline, [timeline, hide]);
@@ -237,6 +247,24 @@ export default function HistoryScreen({ navigation, route }) {
     </View>
   </>;
 
+  const preventiveCard = <PreventiveCard overview={preventive} onPress={() => navigation.navigate("Preventive", { personId })} />;
+
+  const active = kind => (data?.care || []).filter(item => item.kind === kind && !item.archived);
+  const simplePage = <>
+    <SimpleRow icon="flask-outline" color={kinds.lab.color} title="Exames" text="Resultados e arquivos" onPress={() => navigation.navigate("ExamFiles", { personId })} />
+    <SimpleRow icon="pill" color={kinds.medication.color} title="Remédios" text={summary.medications.length ? `${summary.medications.length} em uso` : "Nenhum em uso"} onPress={() => openTile(["medication"])} />
+    <SimpleRow icon="calendar-clock" color={kinds.appointment.color} title="Consultas" text={next ? `Próxima ${daysLabel(next.daysAway)}` : "Nenhuma marcada"} onPress={() => openTile(["appointment"])} />
+    <SimpleRow icon="needle" color={kinds.vaccine.color} title="Vacinas" text={summary.vaccine ? `${summary.vaccine.name}: ${summary.vaccine.label.toLowerCase()}` : active("vaccine").length ? "Sua carteira" : "Nenhuma registrada"} onPress={() => openTile(["vaccine"])} />
+    <SectionTitle title="Para mostrar" colors={colors} />
+    <SimpleRow icon="stethoscope" color={colors.primary} title="Mostrar ao médico" text="Link que você controla" onPress={() => navigation.navigate("DoctorShare", { personId })} />
+    <SimpleRow icon="card-account-details-star-outline" color={colors.danger} title="Cartão de emergência" text="Alergias e contatos" onPress={() => navigation.navigate("EmergencyCard", { personId })} />
+    <SectionTitle title="Exames preventivos" colors={colors} />
+    {preventiveCard}
+  </>;
+  const switchPage = simple ? <TouchableOpacity accessibilityRole="button" onPress={() => { setComplete(short); setQuery(""); }} style={styles.switchPage}>
+    <MaterialCommunityIcons name={short ? "unfold-more-horizontal" : "arrow-left"} size={20} color={colors.primary} /><Text style={styles.link}>{short ? "Ver prontuário completo" : "Voltar ao prontuário simples"}</Text>
+  </TouchableOpacity> : null;
+
   const overview = <>
     {hero}
     {vitalsCard}
@@ -245,6 +273,8 @@ export default function HistoryScreen({ navigation, route }) {
     {tiles}
     <SectionTitle title="Com seu médico" colors={colors} />
     {doctor}
+    <SectionTitle title="Exames preventivos" colors={colors} />
+    {preventiveCard}
   </>;
 
   return <SafeAreaView style={[styles.safe, desktop && desktopPage]} edges={["top", "left", "right"]}>
@@ -255,7 +285,8 @@ export default function HistoryScreen({ navigation, route }) {
       </>} />
       {token && people.length > 1 ? people_ : null}
 
-      {!token ? <View style={[styles.card, { gap: 12 }]}><Text style={styles.muted}>Entre na sua conta para consultar seu prontuário.</Text><Button title="Entrar" onPress={() => navigation.navigate("Login", { returnToPrevious: true })} /></View> : <>
+      {!token ? <View style={[styles.card, { gap: 12 }]}><Text style={styles.muted}>Entre na sua conta para consultar seu prontuário.</Text><Button title="Entrar" onPress={() => navigation.navigate("Login", { returnToPrevious: true })} /></View> : short ? <>{errors.length ? <Text style={styles.error}>Não foi possível carregar {errors.join(", ")}. Toque em atualizar para tentar de novo.</Text> : null}{!data ? <ActivityIndicator color={colors.primary} style={{ paddingVertical: 24 }} /> : simplePage}{switchPage}</> : <>
+        {switchPage}
         <View style={[styles.search, wide && { maxWidth: 440 }]}>
           <MaterialCommunityIcons name="magnify" size={20} color={colors.textMuted} />
           <TextInput accessibilityLabel="Buscar no prontuário" value={query} onChangeText={text => { setQuery(text); setLimit(PAGE); }} placeholder="Buscar exames, remédios, sintomas…" placeholderTextColor={colors.textMuted} style={styles.searchInput} />
@@ -358,6 +389,7 @@ const createStyles = colors => StyleSheet.create({
   more: { alignItems: "center", paddingVertical: 14 },
   link: { fontFamily, fontSize: 14, fontWeight: "600", color: colors.primary },
   privacy: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, marginTop: 6 },
+  switchPage: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 52, borderRadius: 999, backgroundColor: colors.primaryLight },
   muted: { fontFamily, fontSize: 14, lineHeight: 21, color: colors.textMuted },
   error: { fontFamily, fontSize: 13, lineHeight: 19, color: colors.danger, marginVertical: 6 }
 });
