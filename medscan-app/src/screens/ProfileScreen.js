@@ -30,7 +30,7 @@ function SettingSwitch({ title, description, value, onValueChange }) {
   return <View style={s.switchRow}><View style={s.copy}><Text style={s.rowTitle}>{title}</Text><Text style={s.muted}>{description}</Text></View><Switch accessibilityLabel={title} value={value} onValueChange={onValueChange} {...switchColors(colors)} /></View>;
 }
 export default function ProfileScreen({ navigation, route }) {
-  const { colors, styles: s, isDark, setMode } = useAppTheme(createStyles);
+  const { colors, styles: s, isDark, setMode, simple, setSimple } = useAppTheme(createStyles);
   const pal = isDark ? PALETTE.dark : PALETTE.light;
   const desktop = useDesktop();
   const { width } = useWindowDimensions();
@@ -110,6 +110,10 @@ export default function ProfileScreen({ navigation, route }) {
     setThemeBusy(true); setNotice("");
     try { await setMode(mode); } catch { setNotice("Não foi possível salvar o tema neste aparelho."); } finally { setThemeBusy(false); }
   }
+  async function changeSimple(value) {
+    setNotice("");
+    try { await setSimple(value); } catch { setNotice("Não foi possível salvar o visual neste aparelho."); }
+  }
   const row = ([key, icon, title, description, color], index) => <TouchableOpacity accessibilityRole="button" key={key} disabled={waiting(key)} style={s.row} onPress={() => go(key)}>
     {index > 0 ? <View style={s.divider} /> : null}
     <RoundIcon name={icon} color={color} size={42} iconSize={20} />
@@ -164,6 +168,12 @@ export default function ProfileScreen({ navigation, route }) {
         <RoundIcon name="theme-light-dark" color={tint.blue} size={42} iconSize={20} />
         <View style={s.copy}><Text style={s.rowTitle}>Tema</Text><Text style={s.muted}>Salvo neste aparelho</Text></View>
         <View style={s.segment} accessibilityRole="radiogroup">{[["light", "Claro"], ["dark", "Escuro"]].map(([mode, label]) => { const on = (mode === "dark") === isDark; return <TouchableOpacity key={mode} accessibilityRole="radio" accessibilityState={{ selected: on, disabled: themeBusy }} disabled={themeBusy} onPress={() => changeTheme(mode)} style={[s.segmentItem, on && s.segmentOn]}><Text style={[s.segmentText, on && s.segmentTextOn]}>{label}</Text></TouchableOpacity>; })}</View>
+      </View>
+      <View style={s.row}>
+        <View style={s.divider} />
+        <RoundIcon name="format-size" color={tint.green} size={42} iconSize={20} />
+        <View style={s.copy}><Text style={s.rowTitle}>Visual simples</Text><Text style={s.muted}>Letras maiores e menos coisas na tela. Salvo neste aparelho</Text></View>
+        <Switch accessibilityLabel="Visual simples" value={simple} onValueChange={changeSimple} {...switchColors(colors)} />
       </View>
       {[["preferences", "tune-variant", "Preferências", "Seu prontuário, do seu jeito", tint.teal], ["help", "help-circle-outline", "Ajuda", "Respostas para o dia a dia", tint.gray]].map((item, index) => row(item, index + 1))}
     </View>

@@ -12,7 +12,7 @@ import { dateTimeLabel, isoDay } from "../utils/healthDates";
 import { saveBlob } from "../utils/examUpload";
 import { downloadJson } from "../utils/downloadJson";
 
-const ICONS = { analyses: "creation", vitals: "heart-pulse", care: "pill", doses: "check-circle-outline", labs: "flask-outline", examFiles: "file-image-outline", symptoms: "notebook-heart-outline", cycle: "water-outline", shares: "link-variant", devices: "devices" };
+const ICONS = { analyses: "creation", vitals: "heart-pulse", care: "pill", doses: "check-circle-outline", labs: "flask-outline", examFiles: "file-image-outline", preventive: "clipboard-check-outline", symptoms: "notebook-heart-outline", cycle: "water-outline", shares: "link-variant", devices: "devices" };
 
 export default function PrivacyScreen({ navigation }) {
   const { colors, styles } = useAppTheme(createStyles);

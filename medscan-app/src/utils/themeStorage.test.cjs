@@ -17,3 +17,9 @@ test('write errors propagate instead of reporting success',async()=>{
 test('missing native document storage is not silently accepted',async()=>{
  const storage=load('./themeStorage.native.js',{require:()=>({documentDirectory:null})});await assert.rejects(storage.writeTheme('dark'),/indisponível/);
 });
+test('simple view is off until turned on, and does not touch the theme',async()=>{
+ const values=new Map(),localStorage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)};
+ const web=load('./themeStorage.js',{localStorage});assert.equal(await web.readSimpleView(),false);await web.writeSimpleView(true);assert.equal(await web.readSimpleView(),true);assert.equal(await web.readTheme(),null);await web.writeSimpleView(false);assert.equal(await web.readSimpleView(),false);
+ const files=new Map(),native={documentDirectory:'file:///documents/',getInfoAsync:async p=>({exists:files.has(p)}),readAsStringAsync:async p=>files.get(p),writeAsStringAsync:async(p,v)=>files.set(p,v)};
+ const phone=load('./themeStorage.native.js',{require:()=>native});assert.equal(await phone.readSimpleView(),false);await phone.writeSimpleView(true);assert.equal(await phone.readSimpleView(),true);assert.equal(await phone.readTheme(),null);
+});

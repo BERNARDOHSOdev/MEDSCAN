@@ -23,7 +23,7 @@ const shortcuts = [
 ];
 
 function QuickAdd({ visible, onClose, navigation }) {
-  const { colors, styles, isDark } = useAppTheme(createStyles);
+  const { colors, styles, isDark, simple } = useAppTheme(createStyles);
   const palette = kindColors(colors, isDark);
   const desktop = useDesktop();
   function go(item) {
@@ -43,7 +43,7 @@ function QuickAdd({ visible, onClose, navigation }) {
           const color = palette[item.kind] || colors.primary;
           return <TouchableOpacity key={item.route} accessibilityRole="button" accessibilityLabel={`Registrar ${item.label.toLowerCase()}`} onPress={() => go(item)} style={styles.shortcut}>
             <View style={[styles.shortcutIcon, { backgroundColor: `${color}1F` }]}><MaterialCommunityIcons name={item.icon} size={24} color={color} /></View>
-            <Text style={styles.shortcutLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{item.label}</Text>
+            <Text style={[styles.shortcutLabel, simple && { fontSize: 13, letterSpacing: -0.3 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{item.label}</Text>
           </TouchableOpacity>;
         })}</View>
       </View>
@@ -65,7 +65,7 @@ const PILL = {
 };
 
 export default function BottomTab({ navigation, active = "Home" }) {
-  const { colors, styles, isDark } = useAppTheme(createStyles);
+  const { colors, styles, isDark, simple } = useAppTheme(createStyles);
   const pill = isDark ? PILL.dark : PILL.light;
   const insets = useSafeAreaInsets();
   const desktop = useDesktop();
@@ -84,6 +84,16 @@ export default function BottomTab({ navigation, active = "Home" }) {
   // new screen that tab shrinks back to an icon while the new one grows into
   // the dark green pill with its name.
   const items = [...tabs.slice(0, 2), { add: true }, ...tabs.slice(2)];
+  // "Visual simples": every icon keeps its name under it.
+  if (simple) return <View style={[styles.shell, styles.simpleShell, { bottom: Math.max(insets.bottom, 14) }]}>
+    {items.map(tab => { if (tab.add) return <AddButton key="add" pill={pill} styles={styles} onPress={() => setAdding(true)} />;
+      const on = tab.route === active, color = on ? pill.accent : colors.textMuted;
+      return <TouchableOpacity key={tab.route} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label} onPress={() => navigation.navigate(tab.route)} style={[styles.simpleTab, on && { backgroundColor: pill.accentSoft }]}>
+        <MaterialCommunityIcons name={on ? tab.activeIcon || tab.icon : tab.icon} size={24} color={color} />
+        <Text style={[styles.simpleLabel, { color }, on && { fontWeight: "700" }]} numberOfLines={1}>{tab.label}</Text>
+      </TouchableOpacity>; })}
+    {quickAdd}
+  </View>;
   return (
     <View style={[styles.shell, { bottom: Math.max(insets.bottom, 14), backgroundColor: pill.glass }, pill.edge && { borderColor: pill.edge, shadowColor: "#000000", shadowOpacity: 0.45 }, Platform.OS === "web" && { backdropFilter: "saturate(1.6) blur(22px)", WebkitBackdropFilter: "saturate(1.6) blur(22px)" }]}>
       <TabPill items={items} active={active} pill={pill} colors={colors} styles={styles} navigation={navigation} onAdd={() => setAdding(true)} />
@@ -194,6 +204,9 @@ const createStyles = (colors) => StyleSheet.create({
     shadowRadius: 30,
     elevation: 8
   },
+  simpleShell: { width: "94%", height: 74, paddingHorizontal: 7 },
+  simpleTab: { flexGrow: 1, flexShrink: 1, flexBasis: "auto", minWidth: 46, height: 60, borderRadius: 30, paddingHorizontal: 3, alignItems: "center", justifyContent: "center", gap: 2 },
+  simpleLabel: { fontFamily, fontSize: 11, fontWeight: "500", letterSpacing: -0.2 },
   tabItem: { minWidth: 48, height: 48, borderRadius: 24, flexDirection: "row", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   tabGlow: { flex: 1, borderRadius: 24 },
   activeLabel: { fontFamily, fontSize: 14, fontWeight: "600", color: "#FFFFFF" },
