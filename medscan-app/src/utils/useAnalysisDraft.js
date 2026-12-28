@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { loadDraft, saveDraft } from "./draftQueue";
-export default function useAnalysisDraft(key, initial) {
+export default function useAnalysisDraft(key, initial, isStale) {
   const current = useRef({ key: undefined, value: initial });
   const [snapshot, setSnapshot] = useState(current.current);
   const [notice, setNotice] = useState("");
@@ -12,7 +12,8 @@ export default function useAnalysisDraft(key, initial) {
       let value = initial;
       try {
         if (key) {
-          const saved = await loadDraft(key);
+          const stored = await loadDraft(key);
+          const saved = stored && isStale?.(stored) ? null : stored;
           // An unsent guest form can continue after login; account drafts never cross accounts.
           const guest = current.current.key === null && current.current.value.updatedAt ? current.current.value : null;
           value = saved || guest || initial;

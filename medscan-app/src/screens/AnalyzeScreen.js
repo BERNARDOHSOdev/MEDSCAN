@@ -24,7 +24,9 @@ import AiConsentModal from "../components/AiConsentModal";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { fontFamily } from "../constants/theme";
-import { nextChatStep, chatPatch, skipPatch, STEP_PROMPTS, STEP_CHIPS } from "../utils/analysisChat";
+import { cardPatch, chatEmergency, chatPatch, chatState, finishedChat, MAX_ADDITION, nextChatStep, pendingAddition, resumedChat, skipPatch, STEP_PROMPTS, STEP_CHIPS } from "../utils/analysisChat";
+import { reportedLines } from "../utils/answerText";
+import AnswerCard, { EmergencyCard } from "../components/AnswerCard";
 import { attachmentsFromRecords, vitalPrompt } from "../utils/chatVitals";
 import { VITAL_TYPES, vitalType } from "../utils/vitalTypes";
 import { Sparkline } from "../components/IosKit";
@@ -52,13 +54,20 @@ export default function AnalyzeScreen({ navigation, route }) {
   const [personId, setPersonId] = useState(route.params?.monitoredPersonId || DEFAULT_MONITORED_PERSON_ID);
   const [peopleReady, setPeopleReady] = useState(false);
   const owner = user?._id || user?.id;
-  const draft = useAnalysisDraft(owner ? `analysis:${owner}:${personId}` : null, {
+  // Opened from an orientation already saved: the conversation goes on from it.
+  const resume = route.params?.resume?._id ? route.params.resume : null;
+  const emptyDraft = {
     symptoms: route.params?.initialSymptoms || "", selectedType: route.params?.type || "symptoms",
-    selectedImage: null, attachmentType: "image", duration: "", intensity: "", context: "", skipped: [], vital: null, status: "editing"
-  });
+    selectedImage: null, attachmentType: "image", duration: "", intensity: "", context: "", skipped: [], vital: null, turns: [], asking: false, dismissed: [], status: "editing"
+  };
+  const draft = useAnalysisDraft(owner ? resume ? `chat:${owner}:${resume._id}` : `analysis:${owner}:${personId}` : null,
+    resume ? { ...emptyDraft, symptoms: reportedLines(resume).join("\n"), ...resumedChat(resume) } : emptyDraft, finishedChat);
   const { symptoms, selectedType, selectedImage, attachmentType, duration, intensity, context, vital } = draft.value;
   const [vitalOptions, setVitalOptions] = useState([]);
-  const step = nextChatStep(draft.value);
+  const chat = chatState(draft.value);
+  const intake = chat.phase === "intake";
+  const step = intake ? nextChatStep(draft.value) : chat.phase;
+  const emergency = chatEmergency(draft.value);
   const [text, setText] = useState("");
   const [inputHeight, setInputHeight] = useState(INPUT_MIN);
   const inputRef = useRef(null);
@@ -158,32 +167,38 @@ export default function AnalyzeScreen({ navigation, route }) {
   }
 
   const [consentVisible, setConsentVisible] = useState(false);
-  async function handleAnalyze() {
-    if (!symptoms.trim() && !selectedImage && !vital) {
-      setErrorMessage("Descreva os sintomas ou selecione uma imagem para análise.");
+  // Sends the report, or what was added after the last orientation.
+  async function submit() {
+    const value = draft.value, addition = pendingAddition(value);
+    if (emergency || !peopleReady || !draft.ready || loading || requestRef.current) return;
+    if (!intake && !addition) return;
+    if (addition.length > MAX_ADDITION) {
+      draft.update({ autoSend: false });
+      setErrorMessage("Suas respostas passaram de 4.000 caracteres. Comece uma nova conversa com um resumo.");
       return;
     }
-    if (!peopleReady || !draft.ready || loading || requestRef.current) return;
-
     setErrorMessage("");
     setLoading(true);
     const controller = new AbortController();
     requestRef.current = controller;
-    await draft.update({ status: "submitting" });
+    await draft.update({ status: "submitting", autoSend: false });
 
     try {
       const formData = new FormData();
-      const monitoredPerson = findMonitoredPerson(personId, people);
-      await setStoredItem(MONITORED_PERSON_STORAGE_KEY, monitoredPerson.id);
-
-      formData.append("symptoms", [symptoms.trim() || (vital ? "Quero entender este resultado." : ""), vitalPrompt(vital), duration && `Duração: ${duration}`, intensity && `Intensidade: ${intensity}`, context && `Contexto adicional: ${context}`].filter(Boolean).join("\n"));
-      formData.append("type", selectedImage ? attachmentType : "symptoms");
-      formData.append("monitoredPersonId", monitoredPerson.id);
-      formData.append("monitoredPersonName", monitoredPerson.name);
-
-      if (selectedImage) {
-        await appendImageToFormData(formData, selectedImage);
+      if (intake) {
+        const monitoredPerson = findMonitoredPerson(personId, people);
+        await setStoredItem(MONITORED_PERSON_STORAGE_KEY, monitoredPerson.id);
+        formData.append("symptoms", [symptoms.trim() || (vital ? "Quero entender este resultado." : ""), vitalPrompt(vital), duration && `Duração: ${duration}`, intensity && `Intensidade: ${intensity}`, context && `Contexto adicional: ${context}`].filter(Boolean).join("\n"));
+        formData.append("type", selectedImage ? attachmentType : "symptoms");
+        formData.append("monitoredPersonId", monitoredPerson.id);
+        formData.append("monitoredPersonName", monitoredPerson.name);
+        if (selectedImage) await appendImageToFormData(formData, selectedImage);
+      } else {
+        formData.append("parentAnalysisId", chat.analysis._id);
+        formData.append("additionalInfo", addition);
+        formData.append("type", "symptoms");
       }
+      if (value.dismissed?.length) formData.append("emergencyDismissed", "true");
 
       const { data } = await api.post("/ai/analyze", formData, {
         headers: {
@@ -194,19 +209,17 @@ export default function AnalyzeScreen({ navigation, route }) {
       });
 
       if (!data.analysis?._id) throw new Error("A resposta recebida não confirmou o registro da análise.");
-      const cleared = await draft.clear();
-      if (cleared) await releaseAttachment(selectedImage).catch(() => {});
-      if (navigation.isFocused()) navigation.navigate("Result", {
-        analysis: data.analysis,
-        imageUri: null
-      });
+      await draft.update({ ...cardPatch(value, data.analysis), selectedImage: null, sentAttachment: selectedImage ? attachmentType : value.sentAttachment || null });
+      await releaseAttachment(selectedImage).catch(() => {});
     } catch (error) {
-      await draft.update({ status: "interrupted" });
-      if (error.code === "ERR_CANCELED") return;
       if (error.response?.data?.code === "AI_CONSENT_REQUIRED") {
+        // Nothing was sent: the answers wait here for the person's decision.
+        await draft.update({ status: "editing" });
         setConsentVisible(true);
         return;
       }
+      await draft.update({ status: "interrupted" });
+      if (error.code === "ERR_CANCELED") return;
       if (error.response?.status === 401 || error.response?.status === 403) {
         setSessionExpired(true);
         setPeopleReady(false);
@@ -215,8 +228,8 @@ export default function AnalyzeScreen({ navigation, route }) {
       const message =
         error.response?.data?.message ||
         (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT"
-          ? "A analise demorou mais que o esperado. Aguarde alguns segundos e tente novamente."
-          : "Nao foi possivel concluir a analise agora. Verifique sua conexao e tente novamente.");
+          ? "A análise demorou mais que o esperado. Aguarde alguns segundos e tente novamente."
+          : "Não foi possível concluir a análise agora. Verifique sua conexão e tente novamente.");
 
       setErrorMessage(message);
     } finally {
@@ -224,15 +237,19 @@ export default function AnalyzeScreen({ navigation, route }) {
       setLoading(false);
     }
   }
+  // The last answer sends the conversation by itself, unless there is a warning on screen.
+  const sendNow = Boolean(draft.value.autoSend) && !emergency && draft.ready && peopleReady && !needsLogin && !loading;
+  useEffect(() => { if (sendNow) submit(); }, [sendNow]);
 
   const busy = loading || !draft.ready;
-  const hasDraft = Boolean(symptoms || selectedImage || duration || context || intensity || vital);
+  const hasDraft = Boolean(symptoms || selectedImage || duration || context || intensity || vital || draft.value.turns?.length);
   const intensityOptions = [["Leve", "#4CAF7A"], ["Moderada", "#E0A93A"], ["Intensa", "#D9534F"]];
   function send(value) {
-    if (busy) return;
+    if (busy || emergency) return;
     const patch = chatPatch(draft.value, value);
     if (!patch) return;
     setText("");
+    setErrorMessage("");
     draft.update({ ...patch, status: "editing" });
   }
   function skip() {
@@ -243,7 +260,17 @@ export default function AnalyzeScreen({ navigation, route }) {
     if (busy) return;
     if (await draft.clear()) await releaseAttachment(selectedImage).catch(() => {});
     setErrorMessage("");
+    if (resume) navigation.setParams({ resume: undefined, monitoredPersonId: undefined });
   }
+  function dismissEmergency() {
+    if (!busy && emergency) draft.update({ dismissed: [...(draft.value.dismissed || []), ...emergency.ruleIds] });
+  }
+  // The API may still answer with the warning, for example on an older record.
+  const answeredEmergency = chat.analysis?.result?.emergency;
+  function dismissAnswer() {
+    if (!busy) draft.update({ dismissed: [...(draft.value.dismissed || []), ...(answeredEmergency.ruleIds || [])], turns: [...draft.value.turns, { me: "Não é uma emergência agora." }], autoSend: true });
+  }
+  const openAnswer = analysis => navigation.navigate("Result", { analysis, caseVersions: (draft.value.turns || []).map(turn => turn.card).filter(Boolean), imageUri: null, fromChat: String(chat.analysis?._id || "") });
   const whenShort = time => { const days = Math.floor((Date.now() - time) / 86400000); return days <= 0 ? "hoje" : days === 1 ? "ontem" : `${days} d`; };
   const whenLabel = time => { const days = Math.floor((Date.now() - time) / 86400000); return days <= 0 ? "hoje" : days === 1 ? "ontem" : `há ${days} dias`; };
   function chooseAttachment(type) { setAttachMenu(false); pickImage(type); }
@@ -284,6 +311,7 @@ export default function AnalyzeScreen({ navigation, route }) {
     }
   }
   if (selectedImage) thread.push(mine("image", <View><Image source={{ uri: selectedImage.uri }} style={styles.sentImage} /><Text style={styles.mineText}>{attachmentType === "exam" ? "Exame enviado" : "Imagem enviada"}</Text></View>));
+  else if (draft.value.sentAttachment) thread.push(mine("image", <Text style={styles.mineText}>{draft.value.sentAttachment === "exam" ? "Exame enviado" : "Imagem enviada"}</Text>));
   if (vital || symptoms) thread.push(mine("symptoms", <View>
     {vital ? <View style={[styles.attach, symptoms ? { marginBottom: 8 } : null]}>
       <Text style={styles.attachLabel}>{vital.title} · {whenLabel(vital.time)}</Text>
@@ -293,27 +321,59 @@ export default function AnalyzeScreen({ navigation, route }) {
     {symptoms ? <Text style={styles.mineText}>{symptoms}</Text> : <Text style={styles.mineText}>Quero entender este resultado.</Text>}
   </View>));
   const answered = { duration, context };
-  ["duration", "context"].forEach(name => {
-    const reached = step === name || step === "done" || ["duration", "context"].indexOf(name) < ["duration", "context"].indexOf(step);
-    if (!reached || step === "describe") return;
+  // With a warning on screen, only what was already answered shows.
+  if (!draft.value.resumed && step !== "describe") ["duration", "context"].forEach(name => {
+    const skipped = (draft.value.skipped || []).includes(name);
+    if (!answered[name] && !skipped && (emergency || step !== name)) return;
     thread.push(botText(`q-${name}`, STEP_PROMPTS[name]));
     if (answered[name]) thread.push(mine(`a-${name}`, <Text style={styles.mineText}>{answered[name]}</Text>));
-    else if ((draft.value.skipped || []).includes(name)) thread.push(mine(`a-${name}`, <Text style={[styles.mineText, { opacity: 0.8 }]}>{name === "context" ? "Não, é isso" : "Prefiro pular"}</Text>));
+    else if (skipped) thread.push(mine(`a-${name}`, <Text style={[styles.mineText, { opacity: 0.8 }]}>{name === "context" ? "Não, é isso" : "Prefiro pular"}</Text>));
   });
-  if (step === "done") thread.push(botText("done", STEP_PROMPTS.done));
+  if (step === "done" && !loading && !emergency) thread.push(botText("done", STEP_PROMPTS.done));
+  const question = (key, index, total, text) => bot(key, <><Text style={styles.questionCount}>{index ? `Pergunta ${index + 1} de ${total}` : `Para melhorar a orientação · 1 de ${total}`}</Text><Text style={styles.botText}>{text}</Text></>);
+  let round = 0, total = 0, cards = 0;
+  (draft.value.turns || []).forEach((turn, index) => {
+    if (turn.card) {
+      cards += 1; round = 0;
+      total = chatState({ turns: [turn] }).questions.length;
+      const alert = turn.card.result?.emergency;
+      thread.push(<View key={`t${index}`} style={wide && styles.cardWide}>{alert ? <EmergencyCard signs={alert.signs} selfHarm={alert.selfHarm} /> : <AnswerCard analysis={turn.card} updated={cards > 1 || Boolean(turn.card.parentAnalysisId)} onOpen={() => openAnswer(turn.card)} />}</View>);
+    } else if (turn.q) {
+      thread.push(question(`q${index}`, round, total, turn.q));
+      thread.push(mine(`a${index}`, <Text style={[styles.mineText, !turn.a && { opacity: 0.8 }]}>{turn.a || "Prefiro pular"}</Text>));
+      round += 1;
+    } else thread.push(mine(`m${index}`, <Text style={styles.mineText}>{turn.me}</Text>));
+  });
+  const pending = pendingAddition(draft.value);
+  const settled = step === "idle" && !loading && !emergency && !pending;
+  if (step === "ask" && !emergency) thread.push(question("ask", chat.index, chat.questions.length, chat.questions[chat.index].text));
+  if (settled && !answeredEmergency) thread.push(botText("end", `${cards > 1 ? "Pronto. Está salvo no seu prontuário." : "A orientação está salva no seu prontuário."} Se algo mudar, é só me contar aqui.${chat.analysis.type && chat.analysis.type !== "symptoms" ? " Ao atualizar, uso o texto da conversa, sem olhar a imagem de novo." : ""}`));
+  if (emergency) thread.push(<View key="emergency" style={wide && styles.cardWide}><EmergencyCard signs={emergency.signs} selfHarm={emergency.selfHarm} /></View>);
   if (loading) thread.push(bot("typing", <View style={styles.typing}><ActivityIndicator size="small" color={colors.primary} /><Text style={styles.botText}>Preparando a orientação. Pode levar até dois minutos.</Text></View>));
-  if (draft.value.status === "interrupted" && !loading) thread.push(botText("interrupted", "A tentativa anterior não foi confirmada. Confira o prontuário antes de enviar de novo, para não duplicar o relato. Suas respostas foram mantidas."));
+  if (draft.value.status === "interrupted" && !loading && !errorMessage && !emergency) thread.push(botText("interrupted", "A tentativa anterior não foi confirmada. Confira o prontuário antes de enviar de novo, para não duplicar o relato. Suas respostas foram mantidas."));
   if (errorMessage) thread.push(<View key="err" style={styles.botRow}><View style={[styles.botBubble, { borderColor: colors.danger }]}><Text accessibilityRole="alert" style={[styles.botText, { color: colors.danger }]}>{errorMessage}</Text></View></View>);
   if (needsLogin) thread.push(bot("login", <View style={{ gap: 10 }}><Text style={styles.botText}>{sessionExpired ? "Sua sessão acabou. Entre de novo e a conversa continua aqui." : "Entre na sua conta para receber a orientação. A conversa fica salva."}</Text><TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate("Login", { returnToPrevious: true })} style={styles.loginButton}><Text style={styles.loginButtonText}>Entrar na minha conta</Text></TouchableOpacity></View>));
 
   const chips = [];
   if (!loading && !needsLogin) {
-    if (STEP_CHIPS[step]) STEP_CHIPS[step].forEach(label => chips.push(chip(label, () => send(label))));
-    if (["duration", "context"].includes(step)) chips.push(chip(step === "context" ? "Não, é isso" : "Pular", skip));
-    if (step === "done") chips.push(<TouchableOpacity key="go" accessibilityRole="button" onPress={handleAnalyze} disabled={busy || !peopleReady} style={[styles.chip, styles.chipGo, (!peopleReady || busy) && { opacity: 0.5 }]}><MaterialCommunityIcons name="creation" size={16} color="#FFFFFF" style={{ marginRight: 6 }} /><Text style={[styles.chipText, { color: "#FFFFFF" }]}>{draft.value.status === "interrupted" ? "Tentar novamente" : "Receber orientação"}</Text></TouchableOpacity>);
+    const goChip = <TouchableOpacity key="go" accessibilityRole="button" onPress={submit} disabled={busy || !peopleReady} style={[styles.chip, styles.chipGo, (!peopleReady || busy) && { opacity: 0.5 }]}><Text style={[styles.chipText, { color: "#FFFFFF" }]}>{draft.value.status === "interrupted" ? "Tentar novamente" : "Receber orientação"}</Text></TouchableOpacity>;
+    if (emergency) chips.push(chip("Não é uma emergência", dismissEmergency));
+    else if (intake) {
+      if (STEP_CHIPS[step]) STEP_CHIPS[step].forEach(label => chips.push(chip(label, () => send(label))));
+      if (["duration", "context"].includes(step)) chips.push(chip(step === "context" ? "Não, é isso" : "Pular", skip));
+      if (step === "done" && !draft.value.autoSend) chips.push(goChip);
+    } else if (step === "ask") {
+      chat.questions[chat.index].options.forEach(label => chips.push(chip(label, () => send(label))));
+      chips.push(chat.index ? chip("Pular", skip) : chip("Agora não", () => draft.update({ asking: false })));
+    } else if (pending) { if (!draft.value.autoSend) chips.push(goChip); }
+    else if (answeredEmergency) chips.push(chip("Não é uma emergência", dismissAnswer));
+    else {
+      if (chat.questions.length && !chat.index) chips.push(chip(cards > 1 ? "Responder mais perguntas" : "Responder às perguntas", () => draft.update({ asking: true })));
+      chips.push(chip("Nova conversa", restart));
+    }
   }
 
-  const intensityBox = !needsLogin ? <View style={[styles.intensityBox, wide && styles.railCard]}>
+  const intensityBox = !needsLogin && intake && !loading && !emergency ? <View style={[styles.intensityBox, wide && styles.railCard]}>
     <View style={styles.intensityHead}>
       <Text style={styles.intensityTitle}>Como está a intensidade?</Text>
       {intensity ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Limpar intensidade" disabled={busy} onPress={() => setIntensity("")} style={styles.clear}><MaterialCommunityIcons name="close" size={14} color={colors.textMuted} /></TouchableOpacity> : <Text style={styles.optional}>opcional</Text>}
@@ -364,7 +424,7 @@ export default function AnalyzeScreen({ navigation, route }) {
             {hasDraft ? <CircleButton icon="restart" label="Recomeçar conversa" colors={colors} onPress={restart} /> : null}
           </View>
           {wide ? null : peoplePills}
-          <ScrollView ref={scrollRef} style={styles.flex} contentContainerStyle={[styles.thread, wide && styles.threadWide]} showsVerticalScrollIndicator={false} onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}>
+          <ScrollView ref={scrollRef} style={styles.flex} contentContainerStyle={[styles.thread, wide && styles.threadWide]} showsVerticalScrollIndicator={false} onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })} onLayout={() => scrollRef.current?.scrollToEnd({ animated: false })}>
             <Text style={styles.stamp}>{!draft.ready ? "Recuperando conversa…" : draft.notice && /recuperado/i.test(draft.notice) ? "Conversa recuperada deste dispositivo" : "Hoje"}</Text>
             {thread}
           </ScrollView>
@@ -377,7 +437,7 @@ export default function AnalyzeScreen({ navigation, route }) {
           ) : null}
           {wide ? null : intensityBox}
           <View style={[styles.composer, wide && styles.composerWide]}>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Anexar exame ou imagem" disabled={busy} onPress={() => setAttachMenu(v => !v)} style={styles.clip}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Anexar exame ou imagem" disabled={busy || !intake || Boolean(emergency)} onPress={() => setAttachMenu(v => !v)} style={[styles.clip, (!intake || emergency) && { opacity: 0.35 }]}>
               <MaterialCommunityIcons name={attachMenu ? "close" : "paperclip"} size={22} color={colors.primary} />
             </TouchableOpacity>
             <TextInput
@@ -387,9 +447,9 @@ export default function AnalyzeScreen({ navigation, route }) {
               onChangeText={value => { setText(value); if (!value) setInputHeight(INPUT_MIN); }}
               onContentSizeChange={Platform.OS === "web" ? undefined : event => setInputHeight(Math.min(INPUT_MAX, Math.max(INPUT_MIN, Math.ceil(event.nativeEvent.contentSize.height) + 18)))}
               numberOfLines={1}
-              editable={!busy}
+              editable={!busy && !emergency}
               multiline
-              placeholder={step === "describe" ? "Descreva o que está sentindo" : step === "done" ? "Acrescentar algo…" : "Escreva sua resposta"}
+              placeholder={step === "describe" ? "Descreva o que está sentindo" : emergency ? "Veja o aviso acima" : step === "done" ? "Acrescentar algo…" : step === "idle" ? "Conte o que mudou" : "Escreva sua resposta"}
               placeholderTextColor={colors.textMuted}
               onSubmitEditing={() => send(text)}
               blurOnSubmit={false}
@@ -410,7 +470,7 @@ export default function AnalyzeScreen({ navigation, route }) {
         </View>
       </KeyboardAvoidingView>
       <BottomTab navigation={navigation} active="Analyze" />
-      <AiConsentModal visible={consentVisible} onClose={() => setConsentVisible(false)} onAccept={() => { setConsentVisible(false); setTimeout(handleAnalyze, 0); }} />
+      <AiConsentModal visible={consentVisible} onClose={() => setConsentVisible(false)} onAccept={() => { setConsentVisible(false); setTimeout(submit, 0); }} />
     </SafeAreaView>
   );
 }
@@ -451,6 +511,8 @@ const createStyles = (colors) => StyleSheet.create({
   botRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, maxWidth: "88%" },
   botAvatar: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center" },
   botBubble: { flexShrink: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 20, borderBottomLeftRadius: 6, paddingHorizontal: 14, paddingVertical: 11 },
+  questionCount: { color: colors.primary, fontFamily, fontSize: 13, fontWeight: "600", marginBottom: 2 },
+  cardWide: { maxWidth: 560 },
   botText: { color: colors.text, fontFamily, fontSize: 15, lineHeight: 22 },
   mineRow: { alignItems: "flex-end" },
   mineBubble: { maxWidth: "82%", backgroundColor: colors.hero, borderRadius: 20, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 11 },

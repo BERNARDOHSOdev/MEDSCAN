@@ -22,7 +22,11 @@ async function analyze(req, res, next) {
 
     // Safety first: emergency rules run before consent, quota or any AI call,
     // so a person describing an emergency is never blocked or kept waiting.
-    const emergency = detectEmergency(symptoms);
+    const detected = detectEmergency(symptoms);
+    // The chat already showed the 192 warning and the person said it is not an
+    // emergency: answer, but keep the signs visible in the result.
+    const dismissed = detected && req.body.emergencyDismissed === "true" ? detected : null;
+    const emergency = dismissed ? null : detected;
     if (!emergency) {
       if (!await guards.hasAiConsent(req.user._id)) throw blocked(403, "Para usar a análise por IA, aceite antes o envio dos dados ao serviço de IA.", "AI_CONSENT_REQUIRED");
       const quota = await guards.consumeAiQuota(String(req.user._id)).catch(() => { throw blocked(503, "O controle de uso da IA está indisponível. Tente novamente mais tarde."); });
@@ -36,6 +40,7 @@ async function analyze(req, res, next) {
     const result = emergency ? emergencyResult(emergency) : await analyzeMedicalData({
       symptoms,
       person,
+      dismissedEmergency: dismissed,
       followUpContext: context.followUpContext,
       image: file
         ? {
@@ -45,6 +50,8 @@ async function analyze(req, res, next) {
           }
         : null
     });
+
+    if (dismissed) result.emergencyNotice = dismissed;
 
     const analysis = await Analysis.create({
       userId: req.user._id,

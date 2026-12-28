@@ -81,8 +81,9 @@ Usuário revisa as informações antes de falar com um profissional
 
 - Conversa com o assistente para relatar sintomas, com duração, intensidade e contexto adicional.
 - Envio de imagem de exame ou documento para análise orientativa.
-- Resultado estruturado com resumo, achados relevantes, sinais de atenção, próximos passos e limites da análise.
-- Checagem de sinais de emergência antes da IA, com indicação do SAMU (192).
+- Resposta em um cartão na própria conversa, com perguntas de acompanhamento feitas uma por vez, que atualizam a orientação.
+- Página completa com a resposta principal, possíveis causas, o que fazer para aliviar, prevenção, sinais de atenção e quando buscar avaliação.
+- Checagem de sinais de emergência na primeira mensagem, antes da IA, com indicação do SAMU (192).
 - Uso da IA somente com o consentimento da pessoa e com limite diário de análises por conta.
 
 ### Medições e acompanhamento

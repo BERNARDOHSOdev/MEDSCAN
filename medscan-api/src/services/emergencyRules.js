@@ -7,30 +7,35 @@
 //
 // Each rule has a label shown to the person and plain-text patterns. Text is
 // compared without accents and in lower case, so write patterns that way.
+// Patterns are regular expression sources (no capture groups).
+// The app keeps a copy in medscan-app/src/utils/emergencyRules.js, so the
+// warning shows on the first message; a test there checks both are the same.
 const EMERGENCY_RULES = Object.freeze([
-  { id: "chest_pain", label: "Dor ou aperto no peito", patterns: ["dor no peito", "dor forte no peito", "aperto no peito", "pressao no peito", "dor no peito que vai para o braco", "infarto", "enfarte"] },
-  { id: "breathing", label: "Falta de ar intensa", patterns: ["falta de ar forte", "falta de ar intensa", "nao consigo respirar", "nao consegue respirar", "sufocando", "sufocado", "labios roxos", "boca roxa"] },
+  { id: "chest_pain", label: "Dor ou aperto no peito", patterns: ["(?:dor|dores|aperto|pressao|pontada|pontadas)(?: [a-z]+){0,3} (?:no|do) (?:meu )?peito(?! do pe)", "peito(?: [a-z]+){0,3} (?:doendo|doi|apertado|apertando)", "infarto", "infartando", "enfarte"] },
+  { id: "breathing", label: "Falta de ar", patterns: ["falta de ar", "sem ar(?! condicionado)", "dificuldade (?:para|pra|de|em) respirar", "nao (?:consigo|consegue)(?: [a-z]+)? respirar", "nao (?:estou |esta |to |ta )?conseguindo respirar", "sufocando", "sufocado", "labios roxos", "boca roxa"] },
   { id: "stroke", label: "Sinais de AVC", patterns: ["boca torta", "rosto torto", "fala enrolada", "fala arrastada", "nao consigo falar", "nao consegue falar", "fraqueza de um lado", "dormencia de um lado", "um lado do corpo", "avc", "derrame"] },
   { id: "consciousness", label: "Desmaio ou perda de consciência", patterns: ["desmaiou", "desmaiei", "desmaio", "perdeu a consciencia", "perdi a consciencia", "nao acorda", "inconsciente", "desacordado"] },
   { id: "seizure", label: "Convulsão", patterns: ["convulsao", "convulsionando", "convulsionou", "ataque epiletico", "crise convulsiva"] },
   { id: "bleeding", label: "Sangramento intenso", patterns: ["sangramento intenso", "sangramento forte", "sangrando muito", "sangue que nao para", "vomitando sangue", "vomito com sangue", "tossindo sangue"] },
   { id: "anaphylaxis", label: "Reação alérgica grave", patterns: ["garganta fechando", "garganta inchada", "lingua inchada", "inchaco na garganta", "anafilaxia", "choque anafilatico"] },
-  { id: "self_harm", label: "Risco de se machucar", patterns: ["quero morrer", "me matar", "suicidio", "suicidar", "tirar minha vida", "acabar com minha vida", "me machucar"] },
+  { id: "self_harm", label: "Risco de se machucar", patterns: ["quero morrer", "vontade de morrer", "nao (?:quero|aguento)(?: mais)? viver(?: mais)?", "me matar", "suicidio", "suicidar", "tirar minha vida", "acabar com minha vida", "me machucar"] },
   { id: "poisoning", label: "Intoxicação ou overdose", patterns: ["overdose", "envenenamento", "envenenado", "tomei muitos comprimidos", "tomou muitos comprimidos", "bebeu veneno", "ingeriu produto de limpeza"] }
 ]);
 
-const NEGATION = /\b(sem|nao|nunca|nem|negou|nega)\s+(\S+\s+){0,1}$/;
+// "sem dor no peito", "não desmaiou" and "não estou com dor no peito" are not
+// signs; "não melhora, dor no peito" is.
+const NEGATION = /\b(?:(?:sem|nega|negou)(?: [a-z]+)?|(?:nao|nunca|nem)(?: (?:estou|esta|to|ta|tenho|tem|tive|teve|sinto|sente|senti|sentiu|ha|houve)(?: (?:com|mais|nenhuma?|de|a)){0,2})?) $/;
 
 function normalize(text) {
   return String(text || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ");
 }
 
 function matches(text, pattern) {
-  const expression = new RegExp(`(^|[^a-z])${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`, "g");
+  const expression = new RegExp(`(^|[^a-z])(?:${pattern})(?![a-z])`, "g");
   for (const found of text.matchAll(expression)) {
     const start = found.index + found[1].length;
     // "sem dor no peito" or "não desmaiou" should not trigger the warning.
-    if (!NEGATION.test(text.slice(Math.max(0, start - 20), start))) return true;
+    if (!NEGATION.test(text.slice(Math.max(0, start - 40), start))) return true;
   }
   return false;
 }
