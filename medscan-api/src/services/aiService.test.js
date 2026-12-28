@@ -457,3 +457,18 @@ test('Cohere is the final text reserve and preserves the validated report shape'
   assert.deepEqual(calls[4].body.response_format.schema, calls[0].body.generationConfig.responseJsonSchema);
   assert.equal(result.source, 'cohere');
 });
+test('new answer fields are optional but must be well formed', () => {
+  const full = response();
+  full.whatChanged = ''; full.report.prevention = []; full.report.questionOptions = ['Sim | Não'];
+  assert.equal(validateAnalysis(full), true);
+  assert.equal(validateAnalysis({ ...full, whatChanged: 3 }), false);
+  full.report.prevention = 'texto';
+  assert.equal(validateAnalysis(full), false);
+});
+test('dismissed emergency signs are sent to the provider', async () => {
+  process.env.GEMINI_API_KEY = 'test-only';
+  let sent;
+  axios.post = async (_url, body) => { sent = JSON.parse(body.contents[0].parts[0].text); return { data: { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(response()) }] } }] } }; };
+  await analyzeMedicalData({ symptoms: 'dor no peito', dismissedEmergency: { signs: ['Dor ou aperto no peito'] } });
+  assert.deepEqual(sent.alertaDeEmergencia, ['Dor ou aperto no peito']);
+});

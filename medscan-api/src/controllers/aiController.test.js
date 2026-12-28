@@ -58,3 +58,19 @@ test('AI is blocked without consent and when the account quota is used up', asyn
   await controller().analyze({ user: { _id: 'owner' }, body: { symptoms: 'Dor de cabeça leve' } }, res, e => { failure = e; });
   assert.equal(failure.status, 429); assert.equal(res['Retry-After'], '60');
 });
+test('a warning the person dismissed reaches the AI and stays visible in the result', async () => {
+  let sent, saved;
+  aiService.analyzeMedicalData = async input => { sent = input; return { riskLevel: 'Moderado', report: {} }; };
+  Analysis.create = async value => { saved = value; return value; };
+  await controller().analyze({ user: { _id: 'owner' }, body: { symptoms: 'Meu pai teve AVC em 2010, hoje tosse', emergencyDismissed: 'true' } }, response(), e => { throw e; });
+  assert.deepEqual(sent.dismissedEmergency.ruleIds, ['stroke']);
+  assert.deepEqual(saved.result.emergencyNotice.signs, ['Sinais de AVC']);
+  assert.equal(saved.result.emergency, undefined);
+});
+test('dismissing without a detected sign changes nothing', async () => {
+  let sent;
+  aiService.analyzeMedicalData = async input => { sent = input; return { report: {} }; };
+  Analysis.create = async value => value;
+  await controller().analyze({ user: { _id: 'owner' }, body: { symptoms: 'tosse', emergencyDismissed: 'true' } }, response(), e => { throw e; });
+  assert.equal(sent.dismissedEmergency, null);
+});
